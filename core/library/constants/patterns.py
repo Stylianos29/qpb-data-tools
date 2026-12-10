@@ -21,9 +21,13 @@ FILENAME_SCALAR_PATTERNS_DICTIONARY = {
         "pattern": r"beta(?P<QCD_beta_value>\d+p?\d*)",
         "type": float,
     },
+    # QPB-runner prints e.g. "T48L24" with no "_" after it, so the next
+    # label may be glued on ("..._T48L24NVecs1_..."); only the start of the
+    # token is anchored. The value is reformatted by the filename parser
+    # to match the log-file format, e.g. "(48,24,24,24)".
     "Lattice_geometry": {
-        "pattern": r"_T(?P<TemporalDimension>\d+)L(?P<SpatialDimension>\d+)_",
-        "type": int,
+        "pattern": r"(?:^|_)(?P<Lattice_geometry>T\d+L\d+)",
+        "type": str,
     },
     "Configuration_label": {
         "pattern": r"config(?P<Configuration_label>\d+)",
@@ -73,8 +77,9 @@ FILENAME_SCALAR_PATTERNS_DICTIONARY = {
         "pattern": r"EpsLanczos(?P<Lanczos_epsilon>\d+\.\d+e[+-]\d+|\d+e[+-]\d+)",
         "type": float,
     },
-    "Lanczos_max_iterations": {
-        "pattern": r"LanczosMaxIters(?P<Lanczos_max_iterations>\d+)",
+    # Same column name as the file-contents pattern
+    "Maximum_Lanczos_iterations": {
+        "pattern": r"LanczosMaxIters(?P<Maximum_Lanczos_iterations>\d+)",
         "type": int,
     },
     # Overlap-operator eigenvalue solver ("eigens" programs); distinct from
@@ -90,6 +95,19 @@ FILENAME_SCALAR_PATTERNS_DICTIONARY = {
     "Delta_Max": {
         "pattern": r"dMax(?P<Delta_Max>\d+p?\d*)",
         "type": float,
+    },
+    # =========================================================================
+    # DEFLATION PARAMETERS (KL pfrac and Zolotarev programs)
+    # =========================================================================
+    # Cap on the deflation Lanczos pass (QPB-runner DEFLATION_LANCZOS_MAX_VECTORS)
+    "Deflation_Lanczos_max_vectors": {
+        "pattern": r"DeflMaxVecs(?P<Deflation_Lanczos_max_vectors>\d+)",
+        "type": int,
+    },
+    # Number of deflated low modes of X^2 (QPB-runner DEFLATION_K)
+    "Number_of_deflated_modes": {
+        "pattern": r"DeflK(?P<Number_of_deflated_modes>\d+)",
+        "type": int,
     },
     # =========================================================================
     # APPROXIMATION ORDER PARAMETERS
@@ -112,6 +130,12 @@ FILENAME_SCALAR_PATTERNS_DICTIONARY = {
     # =========================================================================
     "KL_scaling_factor": {
         "pattern": r"mu(?P<KL_scaling_factor>\d+p?\d*)",
+        "type": float,
+    },
+    # mu of both preconditioner levels (KL pfrac invert only); the capital
+    # "M" keeps it apart from the "mu" label of KL_scaling_factor above
+    "Preconditioner_scaling_factor": {
+        "pattern": r"PrecMu(?P<Preconditioner_scaling_factor>\d+p?\d*)",
         "type": float,
     },
     # =========================================================================
@@ -279,8 +303,10 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
         "regex_pattern": r"(\d+(?:\.\d+)?e[+-]\d+)",
         "type": float,
     },
+    # Chebyshev/Zolotarev/eigens programs print "Max Lanczos iters = ",
+    # the KL pfrac ones "Lanczos max iters = "
     "Maximum_Lanczos_iterations": {
-        "line_identifier": "Max Lanczos iters = ",
+        "line_identifier": ("Max Lanczos iters = ", "Lanczos max iters = "),
         "regex_pattern": r"(\d+)",
         "type": int,
     },
@@ -339,17 +365,31 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
         "regex_pattern": r"(\d+(\.\d+)?)",
         "type": float,
     },
-    # Deflation of the low modes of X^2 (KL/Zolotarev pfrac programs).
-    # Both are output quantities (not user-tunable), reported as, e.g.,
-    #   Deflation: subspace ready (k=1, m=138), build t = 29.1121 secs
-    # k: number of deflated low-lying modes of X^2 (chosen at runtime
-    #    from "Deflation lambda target", capped by "Deflation k max")
-    # m: dimension of the Lanczos Krylov basis needed to converge them
-    "Number_of_deflated_modes": {
-        "line_identifier": "Deflation: subspace ready",
-        "regex_pattern": r"subspace ready \(k=(\d+),",
+    # Deflation of the low modes of X^2 (KL pfrac and Zolotarev programs).
+    # Input parameters, printed in the header as, e.g.,
+    #   Lanczos max vectors = 256
+    #   Deflation k = 20
+    "Deflation_Lanczos_max_vectors": {
+        "line_identifier": "Lanczos max vectors =",
+        "regex_pattern": r"Lanczos max vectors =\s*(\d+)",
         "type": int,
     },
+    # Number of deflated low-lying modes of X^2 (tunable). Current qpb
+    # prints the requested value in the header ("Deflation k = 20"; 0 means
+    # no deflation). Older qpb chose k at runtime (from "Deflation lambda
+    # target", capped by "Deflation k max") and reported it only in
+    #   Deflation: subspace ready (k=1, m=138), build t = 29.1121 secs
+    # which is used as a fallback. Both report the same k in current qpb.
+    "Number_of_deflated_modes": {
+        "line_identifier": ("Deflation k =", "Deflation: subspace ready"),
+        "regex_pattern": (
+            r"Deflation k =\s*(\d+)",
+            r"subspace ready \(k=(\d+),",
+        ),
+        "type": int,
+    },
+    # Output quantity, from the same "subspace ready" line:
+    # m: dimension of the Lanczos Krylov basis needed to converge the modes
     "Deflation_Lanczos_subspace_dimension": {
         "line_identifier": "Deflation: subspace ready",
         "regex_pattern": r"subspace ready \(k=\d+, m=(\d+)\)",
@@ -417,9 +457,18 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
     # =========================================================================
     # RATIONAL APPROXIMATION SCALING
     # =========================================================================
+    # " Preconditioner Mu = " (KL pfrac invert) also contains "Mu =", so
+    # it is excluded explicitly rather than relying on print order
     "KL_scaling_factor": {
         "line_identifier": "Mu =",
+        "line_exclusion": "Preconditioner Mu",
         "regex_pattern": r"(\d+(\.\d+)?)",
+        "type": float,
+    },
+    # mu of both preconditioner levels (KL pfrac invert only)
+    "Preconditioner_scaling_factor": {
+        "line_identifier": "Preconditioner Mu =",
+        "regex_pattern": r"Preconditioner Mu =\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)",
         "type": float,
     },
     # =========================================================================

@@ -167,6 +167,8 @@ class _HDF5Inspector:
         calculations.
         """
         all_param_values = defaultdict(set)
+        # Number of deepest groups carrying each parameter
+        groups_with_param_count = defaultdict(int)
         max_level = max(self._groups_by_level.keys()) if self._groups_by_level else -1
 
         # =========================================================================
@@ -220,6 +222,7 @@ class _HDF5Inspector:
 
                         # Track for uniqueness analysis
                         all_param_values[param_name].add(value_for_tracking)
+                        groups_with_param_count[param_name] += 1
 
                     # Store converted attributes (not raw)
                     self._parameters_by_group[group_path] = converted_attrs
@@ -234,6 +237,16 @@ class _HDF5Inspector:
             if param_name in self._attribute_mappings:
                 value = self._attribute_mappings[param_name].get(value, value)
             self.unique_value_columns_dictionary[param_name] = value
+
+        # A parameter absent from some deepest groups (e.g. preconditioner
+        # settings when preconditioning is off for some runs) is not
+        # single-valued: count "missing" (None) as one more distinct value
+        number_of_deepest_groups = sum(
+            1 for group_path in deepest_groups if group_path in self._file
+        )
+        for param_name, values in all_param_values.items():
+            if groups_with_param_count[param_name] < number_of_deepest_groups:
+                values.add(None)
 
         # Then categorize parameters from deepest level groups
         for param_name, values in all_param_values.items():

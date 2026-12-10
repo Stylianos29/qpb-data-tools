@@ -20,6 +20,8 @@ DTYPE_MAPPING = {
     "Rational_order": int,
     "Preconditioner_max_iterations": "Int64",  # nullable, capital I
     "Preconditioner_order": "Int64",
+    "Number_of_deflated_modes": "Int64",
+    "Deflation_Lanczos_max_vectors": "Int64",
 }
 
 
@@ -108,4 +110,5 @@ PARAMETERS_OF_INTEGER_VALUE = [
     "Preconditioner_max_iterations",
     "Preconditioner_order",
     "Number_of_deflated_modes",
+    "Deflation_Lanczos_max_vectors",
 ]

@@ -29,6 +29,11 @@ TUNABLE_PARAMETER_NAMES_LIST = [
     # Scaling factor for rational approximations
     "KL_scaling_factor",  # Scaling factor mu for KL/Neuberger/Zolotarev
     # =========================================================================
+    # Deflation Parameters (KL pfrac and Zolotarev programs)
+    # =========================================================================
+    "Number_of_deflated_modes",  # Low modes of X^2 deflated (0 => none)
+    "Deflation_Lanczos_max_vectors",  # Cap on the deflation Lanczos pass
+    # =========================================================================
     # Chebyshev Approximation Method Parameters
     # =========================================================================
     # Parameters specific to Chebyshev polynomial approximation
@@ -63,6 +68,7 @@ TUNABLE_PARAMETER_NAMES_LIST = [
     "Preconditioner_solver_epsilon",  # solver relative-residual tolerance
     "Preconditioner_MSCG_epsilon",  # MSCG tolerance inside the preconditioner solver
     "Preconditioner_max_iterations",  # preconditioner solver iteration cap
+    "Preconditioner_scaling_factor",  # mu of both preconditioner levels (KL-invert)
     # =========================================================================
     # Stochastic Estimation Parameters
     # =========================================================================

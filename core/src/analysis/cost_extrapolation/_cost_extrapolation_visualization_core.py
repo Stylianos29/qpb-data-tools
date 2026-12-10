@@ -79,7 +79,9 @@ def _average_cost_data_for_group(
     # Group and aggregate
     averaged_data: List[Dict[str, Any]] = []  # Explicit type annotation
 
-    for group_keys, group_data in cost_df.groupby(group_cols, observed=False):
+    for group_keys, group_data in cost_df.groupby(
+        group_cols, observed=False, dropna=False
+    ):
         # Extract cost values for this group
         costs = group_data["Average_core_hours_per_spinor"].to_numpy()
 
@@ -329,6 +331,17 @@ def group_data_for_visualization(
     return grouped_data
 
 
+def _equals_group_key(column: pd.Series, value: Any) -> pd.Series:
+    """
+    Compare a column with a group-key value, treating a missing key (NaN,
+    None, from groupby(..., dropna=False)) as matching missing entries,
+    since NaN == NaN is False.
+    """
+    if not isinstance(value, (tuple, list, np.ndarray)) and pd.isna(value):
+        return column.isna()
+    return column == value
+
+
 def _filter_data_for_group(
     df: pd.DataFrame,
     grouping_params: List[str],
@@ -352,7 +365,7 @@ def _filter_data_for_group(
 
     for param, value in zip(grouping_params, group_keys):
         if param in df.columns:
-            mask &= df[param] == value
+            mask &= _equals_group_key(df[param], value)
 
     return df[mask]
 
@@ -371,7 +384,7 @@ def _match_group_data(
 
     for param, value in zip(grouping_params, group_keys):
         if param in df.columns:
-            mask &= df[param] == value
+            mask &= _equals_group_key(df[param], value)
 
     return df[mask]
 

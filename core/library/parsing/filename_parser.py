@@ -139,6 +139,17 @@ def _apply_special_transformations(extracted_values: Dict[str, Any]) -> None:
         # Format as string representation of tuple
         extracted_values["MPI_geometry"] = f"(1, {', '.join(raw_cores)})"
 
+    # Special treatment for "Lattice_geometry": "T48L24" is reformatted
+    # exactly as qpb prints "(Lt, Lz, Ly, Lx) = (%2d,%2d,%2d,%2d)", so
+    # filename and file-contents values compare equal
+    if "Lattice_geometry" in extracted_values:
+        match = re.fullmatch(r"T(\d+)L(\d+)", extracted_values["Lattice_geometry"])
+        if match:
+            temporal, spatial = (int(size) for size in match.groups())
+            extracted_values["Lattice_geometry"] = (
+                f"({temporal:2d},{spatial:2d},{spatial:2d},{spatial:2d})"
+            )
+
 
 def extract_scalar_parameters_from_filename(
     filename: str, logger: Optional[logging.Logger] = None

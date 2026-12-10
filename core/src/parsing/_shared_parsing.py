@@ -32,8 +32,11 @@ def _classify_parameters_by_uniqueness(scalar_params_list):
     # Convert to DataFrame for analysis
     dataframe = pd.DataFrame(scalar_params_list)
 
-    # Get unique value counts for each column
-    unique_counts = dataframe.nunique()
+    # Get unique value counts for each column. A missing value counts as a
+    # distinct value: a parameter absent from some files (e.g. preconditioner
+    # settings when preconditioning is off) is not constant, and must be
+    # stored per file rather than as one value taken from the first file
+    unique_counts = dataframe.nunique(dropna=False)
 
     # Classify parameters
     constant_params_list = unique_counts[unique_counts == 1].index.tolist()

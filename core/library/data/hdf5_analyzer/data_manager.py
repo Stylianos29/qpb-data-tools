@@ -92,7 +92,11 @@ class _HDF5DataManager(_HDF5Inspector):
         param_values = defaultdict(list)  # Use list instead of set
         for group_path in self.active_groups:
             params = self.parameters_for_group(group_path)
-            for param_name, value in params.items():
+            # Visit every multivalued tunable parameter, so that one missing
+            # from a group counts as a distinct value (None), matching the
+            # None key group_by_multivalued_tunable_parameters() gives it
+            for param_name in self.list_of_multivalued_tunable_parameter_names:
+                value = params.get(param_name)
                 # Convert to hashable type if needed
                 if isinstance(value, np.ndarray):
                     # Convert array to tuple for comparison

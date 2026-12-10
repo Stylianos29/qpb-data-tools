@@ -192,7 +192,11 @@ class _DataFrameInspector:
         """
         multivalued_columns_count_dictionary = {}
         for column in self.dataframe.columns:
-            unique_values_count = self.dataframe[column].nunique()
+            # A missing value (NaN) counts as a distinct value, consistently
+            # with _unique_value_columns(): a parameter present in only some
+            # rows (e.g. preconditioner settings when preconditioning is off
+            # for some runs) must still separate those rows when grouping
+            unique_values_count = self.dataframe[column].nunique(dropna=False)
             if unique_values_count > 1:
                 multivalued_columns_count_dictionary[column] = unique_values_count
 
@@ -432,7 +436,11 @@ class DataFrameAnalyzer(_DataFrameInspector):
 
         # Create groupby object
         if grouping_columns:
-            return self.dataframe.groupby(grouping_columns, observed=True)
+            # dropna=False: rows where a grouping parameter is missing form
+            # their own group instead of being silently discarded
+            return self.dataframe.groupby(
+                grouping_columns, observed=True, dropna=False
+            )
         else:
             # Group by a dummy value to return the entire dataframe
             return self.dataframe.groupby(lambda _: "Dummy", observed=True)

@@ -45,6 +45,8 @@ TITLE_LABELS_BY_COLUMN_NAME = {
     "Preconditioner_solver_epsilon": "$\\left(\\epsilon_{\\text{prec}}\\right)^2$",
     "Preconditioner_MSCG_epsilon": "$\\left(\\epsilon^{\\text{prec}}_{\\text{MSCG}}\\right)^2$",
     "Preconditioner_max_iterations": "$N^{\\max}_{\\text{prec}}$",
+    "Preconditioner_scaling_factor": "$\\mu_{\\text{prec}}$",
+    "Deflation_Lanczos_max_vectors": "$m^{\\max}_{\\text{Lanczos}}$",
     "KL_diagonal_order": "n",
     "Zolotarev_order": "n",
     "Neuberger_order": "n",
@@ -91,9 +93,12 @@ FILENAME_LABELS_BY_COLUMN_NAME = {
     "MSCG_epsilon": "EpsMSCG",
     "Preconditioner_order": "nPrec",
     "Preconditioner_mass": "mPrec",
-    "Preconditioner_solver_epsilon": "$\\left(\\epsilon_{\\text{prec}}\\right)^2$",
+    "Preconditioner_solver_epsilon": "EpsPrecSolver",
     "Preconditioner_MSCG_epsilon": "EpsPrecMSCG",
     "Preconditioner_max_iterations": "PrecMaxIters",
+    "Preconditioner_scaling_factor": "PrecMu",
+    "Number_of_deflated_modes": "DeflK",
+    "Deflation_Lanczos_max_vectors": "DeflMaxVecs",
     "KL_diagonal_order": "n",
     "Zolotarev_order": "n",
     "Neuberger_order": "n",
@@ -287,6 +292,8 @@ AXES_LABELS_BY_COLUMN_NAME = {
     "Preconditioner_solver_epsilon": "$\\left(\\epsilon_{\\text{prec}}\\right)^2$",
     "Preconditioner_MSCG_epsilon": "$\\left(\\epsilon^{\\text{prec}}_{\\text{MSCG}}\\right)^2$",
     "Preconditioner_max_iterations": "$N^{\\max}_{\\text{prec}}$",
+    "Preconditioner_scaling_factor": "$\\mu_{\\text{prec}}$",
+    "Deflation_Lanczos_max_vectors": "$m^{\\max}_{\\text{Lanczos}}$",
 }
 
 
@@ -315,6 +322,8 @@ LEGEND_LABELS_BY_COLUMN_NAME = {
     "Preconditioner_solver_epsilon": "$\\left(\\epsilon_{\\text{prec}}\\right)^2$",
     "Preconditioner_MSCG_epsilon": "$\\left(\\epsilon^{\\text{prec}}_{\\text{MSCG}}\\right)^2$",
     "Preconditioner_max_iterations": "$N^{\\max}_{\\text{prec}}$=",
+    "Preconditioner_scaling_factor": "$\\mu_{\\text{prec}}=$",
+    "Deflation_Lanczos_max_vectors": "$m^{\\max}_{\\text{Lanczos}}=$",
     "Solver_type": "Solver type:",
     "Number_of_deflated_modes": "$k=$",
 }

@@ -127,8 +127,9 @@ CANONICAL_TO_FILENAME_SOLVER_PARAMETER = {
     "CG_max_iterations": "Outer_solver_max_iterations",
 }
 
-# Not handled as filename tokens: the "Lattice_geometry" filename regex uses
-# group names different from its key, so the project's parser can't read it.
+# Not handled as filename tokens: "Lattice_geometry" ("T48L24") needs the
+# filename parser's special reformatting, and QPB-runner glues the next
+# label onto it ("T48L24NVecs1"), so it is not a standalone token.
 EXCLUDED_PARAMETERS = ("Lattice_geometry",)
 
 # Parameters taken from the contents only if they already appear in some
