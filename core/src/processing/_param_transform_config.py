@@ -164,7 +164,6 @@ STRING_TRANSFORMATIONS = {
     # Value replacement rules
     "Kernel_operator_type": {"replacements": {"Standard": "Wilson"}},
     # Formatting rules
-    "Configuration_label": {"formatter": "zero_pad", "length": 7},
     "QCD_beta_value": {"formatter": "decimal_places", "places": 2},
 }
 
