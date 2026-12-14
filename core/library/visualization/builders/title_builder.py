@@ -33,6 +33,12 @@ class PlotTitleBuilder:
         300.00,\nPressure 1.50"
     """
 
+    # Processing stores the outer solver's tolerance as CG_epsilon
+    # whatever solver ran. In a title, its label follows Solver_type:
+    # with Solver_type "BiCGStab" the label is the one for
+    # "BiCGStab_epsilon".
+    SOLVER_DEPENDENT_EPSILONS = {"CG_epsilon", "Outer_solver_epsilon"}
+
     def __init__(
         self,
         title_labels: dict,
@@ -175,7 +181,7 @@ class PlotTitleBuilder:
             value = metadata_dict.get(col)
             if value is None:
                 continue
-            label = self.title_labels.get(col, col)
+            label = self._label(col, metadata_dict)
             formatted_value = self._format_value(col, value)
 
             if "Kernel_operator_type" in col:
@@ -334,7 +340,7 @@ class PlotTitleBuilder:
                 additional_text_part = str(value).rstrip(",")
                 continue
 
-            label = self.title_labels.get(param_name, param_name)
+            label = self._label(param_name, metadata)
             formatted_value = self._format_value(param_name, value)
             parts.append(f"{label}={formatted_value},")
 
@@ -347,6 +353,23 @@ class PlotTitleBuilder:
             parts.append(f"{additional_text_part},")
 
         return parts
+
+    def _label(self, param_name: str, metadata: dict) -> str:
+        """
+        Return the title label of a parameter.
+
+        For the outer solver's tolerance, the label names the solver
+        given by metadata["Solver_type"] (e.g. epsilon_BiCGStab), if
+        a label "<Solver_type>_epsilon" exists. Otherwise the label is
+        the one in title_labels, or the parameter name itself.
+        """
+        if param_name in self.SOLVER_DEPENDENT_EPSILONS:
+            solver = metadata.get("Solver_type")
+            if isinstance(solver, str) and solver:
+                solver_label = self.title_labels.get(f"{solver}_epsilon")
+                if solver_label:
+                    return solver_label
+        return self.title_labels.get(param_name, param_name)
 
     def _format_value(self, param_name: str, value) -> str:
         """

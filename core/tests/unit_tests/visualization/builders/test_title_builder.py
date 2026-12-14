@@ -582,3 +582,43 @@ class TestEmboldenMath:
             r"$\kappa_{\mathbb{X}^2}$", replace_blackboard=True
         )
         assert result == r"$\boldsymbol{\kappa}_{\mathbf{X}^\mathbf{2}}$"
+
+
+class TestSolverDependentEpsilonLabel:
+    """The outer solver tolerance is labelled by Solver_type."""
+
+    LABELS = {
+        "CG_epsilon": "$\\epsilon_{\\text{CG}}$",
+        "BiCGStab_epsilon": "$\\epsilon_{\\text{BiCGStab}}$",
+        "Solver_type": "Solver",
+    }
+
+    def test_bicgstab_label(self):
+        builder = PlotTitleBuilder(dict(self.LABELS))
+        metadata = {"Solver_type": "BiCGStab", "CG_epsilon": 1e-7}
+        title = builder.build(metadata, ["Solver_type", "CG_epsilon"])
+        assert "$\\epsilon_{\\text{BiCGStab}}$=1e-07" in title
+        assert "\\text{CG}" not in title
+
+    def test_cg_label(self):
+        builder = PlotTitleBuilder(dict(self.LABELS))
+        metadata = {"Solver_type": "CG", "CG_epsilon": 1e-7}
+        title = builder.build(metadata, ["CG_epsilon"])
+        assert "$\\epsilon_{\\text{CG}}$=1e-07" in title
+
+    def test_no_solver_type_keeps_default(self):
+        builder = PlotTitleBuilder(dict(self.LABELS))
+        title = builder.build({"CG_epsilon": 1e-7}, ["CG_epsilon"])
+        assert "$\\epsilon_{\\text{CG}}$=1e-07" in title
+
+    def test_unknown_solver_keeps_default(self):
+        builder = PlotTitleBuilder(dict(self.LABELS))
+        metadata = {"Solver_type": "GMRES", "CG_epsilon": 1e-7}
+        title = builder.build(metadata, ["CG_epsilon"])
+        assert "$\\epsilon_{\\text{CG}}$=1e-07" in title
+
+    def test_title_from_columns(self):
+        builder = PlotTitleBuilder(dict(self.LABELS))
+        metadata = {"Solver_type": "BiCGStab", "CG_epsilon": 1e-7}
+        title = builder.build(metadata, [], title_from_columns=["CG_epsilon"])
+        assert title.startswith("$\\epsilon_{\\text{BiCGStab}}$=")
