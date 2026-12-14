@@ -40,6 +40,15 @@ Output:
              appended to the ".yaml" sidecar, and a manifest (YAML)
              that "--undo" can reverse.
 
+    Renaming the set directory, when it lies in
+    "<project>/data_files/raw/<program>/", can also rename what carries
+    the set name in the same <program> folder of
+        data_files/processed, output/plots, output/tables,
+        notebooks/plots, notebooks/tables
+    (the set's own "<name>" and "<name>_filtered" entries, notebooks as
+    "<name>.ipynb"), and update the "<program>/<name>" references in
+    every notebook under notebooks/plots and notebooks/tables.
+
 Safety rules:
     1. Parameter values come from the log file contents first; the
        filename only fills the gaps.
@@ -58,6 +67,11 @@ Safety rules:
        all filenames. It is recorded in no log file, so dropping it is
        allowed only if the names stay unique; if they would collide, the
        parameters that tell the files apart are offered for adding.
+    7. A new set directory name is refused if anything already carries
+       it: the directory, a sidecar file, an entry in the processed,
+       output or notebooks folders, or a notebook reference. All renames
+       are checked again just before applying, so a clash cannot stop
+       the run halfway.
 
 Usage:
     python standardize_qpb_filenames.py -set_dir <path>            # dry run
@@ -156,6 +170,26 @@ MANIFEST_FILENAME_TEMPLATE = "{set_name}_filenames_standardization_{timestamp}.y
 FLOAT_SIGNIFICANT_DIGITS = 10
 SCRIPT_NAME = "standardize_qpb_filenames.py"
 
+# Project layout: sets live in "<project>/data_files/raw/<program>/<name>"
+RAW_DATA_FILES_LOCATION = ("data_files", "raw")
+# Folders holding, per program, entries named after the set ("<name>",
+# "<name>_filtered", "<name>.ipynb"); renamed along with the set
+COMPANION_LOCATIONS = (
+    ("data_files", "processed"),
+    ("output", "plots"),
+    ("output", "tables"),
+    ("notebooks", "plots"),
+    ("notebooks", "tables"),
+)
+# Folders whose notebooks (any program) get their set references updated
+NOTEBOOK_LOCATIONS = (
+    ("notebooks", "plots"),
+    ("notebooks", "tables"),
+)
+NOTEBOOK_EXTENSION = ".ipynb"
+# Outputs of the set processed through its ".json" filter
+FILTERED_SUFFIX = "_filtered"
+
 
 class StandardizationError(Exception):
     """Raised when the data files set cannot be safely standardized."""
@@ -226,6 +260,30 @@ class ParameterSummary:
     classification: str  # "constant", "several" or "varying"
 
 
+@dataclass(frozen=True)
+class SetLocation:
+    """A set directory placed as "<project>/data_files/raw/<program>/<name>"."""
+
+    project_root: str
+    program: str
+    name: str
+
+
+@dataclass
+class CompanionPlan:
+    """Entries and notebook references that carry the set name."""
+
+    location: SetLocation
+    new_name: str
+    # "<name>_filtered" entries belong to the set unless such a raw set exists
+    include_filtered: bool
+    renames: List[Tuple[str, str]]  # Absolute paths
+    notebook_references: Dict[str, int]  # Notebook path: references to update
+
+    def is_empty(self) -> bool:
+        return not self.renames and not self.notebook_references
+
+
 @dataclass
 class RenamePlan:
     set_directory: str
@@ -239,6 +297,7 @@ class RenamePlan:
     sidecar_renames: List[Tuple[str, str]] = field(default_factory=list)
     # Extra texts removed from the filenames (empty: extra text kept)
     dropped_extra_text: List[str] = field(default_factory=list)
+    companions: Optional[CompanionPlan] = None
 
 
 # =============================================================================
@@ -1082,31 +1141,254 @@ def suggest_set_name(
     return name
 
 
+def locate_set(set_directory: str) -> Optional[SetLocation]:
+    """Place the set in the project layout; None if it lies elsewhere."""
+    program_directory, name = os.path.split(
+        os.path.abspath(set_directory.rstrip(os.sep))
+    )
+    project_root, program = os.path.split(program_directory)
+    for expected in reversed(RAW_DATA_FILES_LOCATION):
+        project_root, found = os.path.split(project_root)
+        if found != expected:
+            return None
+    return SetLocation(project_root, program, name)
+
+
+def filtered_entries_belong_to_set(location: SetLocation) -> bool:
+    """False if "<name>_filtered" is a raw data files set of its own."""
+    return not os.path.lexists(
+        os.path.join(
+            location.project_root,
+            *RAW_DATA_FILES_LOCATION,
+            location.program,
+            location.name + FILTERED_SUFFIX,
+        )
+    )
+
+
+def find_companion_entries(
+    location: SetLocation, name: str, include_filtered: bool
+) -> List[Tuple[str, str]]:
+    """
+    Entries named after a set in the companion folders of its program:
+    "<name>" or "<name>_filtered", with any extension. Returns (path,
+    "_filtered" or "") pairs.
+    """
+    suffixes = ("", FILTERED_SUFFIX) if include_filtered else ("",)
+    entries = []
+    for parts in COMPANION_LOCATIONS:
+        folder = os.path.join(location.project_root, *parts, location.program)
+        if not os.path.isdir(folder):
+            continue
+        for entry in sorted(os.listdir(folder)):
+            stem = os.path.splitext(entry)[0]
+            for suffix in suffixes:
+                if stem == name + suffix:
+                    entries.append((os.path.join(folder, entry), suffix))
+    return entries
+
+
+def read_notebooks(location: SetLocation) -> Dict[str, str]:
+    """{path: text} of every notebook in the notebook folders (all programs)."""
+    notebooks = {}
+    for parts in NOTEBOOK_LOCATIONS:
+        root = os.path.join(location.project_root, *parts)
+        for directory, subdirectories, filenames in os.walk(root):
+            # Skip hidden folders such as ".ipynb_checkpoints"
+            subdirectories[:] = sorted(
+                d for d in subdirectories if not d.startswith(".")
+            )
+            for filename in sorted(filenames):
+                if filename.endswith(NOTEBOOK_EXTENSION):
+                    path = os.path.join(directory, filename)
+                    with open(path, encoding="utf-8", newline="") as file:
+                        notebooks[path] = file.read()
+    return notebooks
+
+
+def rewrite_set_references(
+    text: str,
+    program: str,
+    old_name: str,
+    new_name: str,
+    include_filtered: bool,
+    with_heading: bool,
+) -> Tuple[str, int]:
+    """
+    Replace "<program>/<old name>" (also followed by "_filtered" if
+    include_filtered) with the new name in a notebook's text. With
+    with_heading, also a markdown heading line that is just the old name
+    (the notebook's title). Returns (new text, number of replacements).
+    """
+    filtered = f"(?:{re.escape(FILTERED_SUFFIX)})?" if include_filtered else ""
+    path_pattern = re.compile(
+        rf"(?<![\w-]){re.escape(program)}/{re.escape(old_name)}"
+        rf"(?={filtered}(?![\w-]))"
+    )
+    text, count = path_pattern.subn(f"{program}/{new_name}", text)
+    if with_heading:
+        # A JSON source line such as:   "# <old name>\n",
+        heading_pattern = re.compile(
+            rf'^(\s*"#{{1,6}} ){re.escape(old_name)}((?:\\n)?",?)$', re.MULTILINE
+        )
+        text, heading_count = heading_pattern.subn(
+            lambda m: m.group(1) + new_name + m.group(2), text
+        )
+        count += heading_count
+    return text, count
+
+
+def update_notebook_references(
+    path: str,
+    program: str,
+    old_name: str,
+    new_name: str,
+    include_filtered: bool,
+    with_heading: bool,
+) -> int:
+    """Rewrite the set references of one notebook file; return their number."""
+    with open(path, encoding="utf-8", newline="") as file:
+        text = file.read()
+    new_text, count = rewrite_set_references(
+        text, program, old_name, new_name, include_filtered, with_heading
+    )
+    if count:
+        with open(path, "w", encoding="utf-8", newline="") as file:
+            file.write(new_text)
+    return count
+
+
+def new_set_name_conflicts(
+    set_directory: str,
+    new_name: str,
+    location: Optional[SetLocation],
+    notebooks: Dict[str, str],
+) -> List[str]:
+    """Everything that already carries the new name: the reasons to refuse it."""
+    target = os.path.join(os.path.dirname(set_directory.rstrip(os.sep)), new_name)
+    conflicts = [target] if os.path.lexists(target) else []
+    conflicts += find_sidecar_files(target)
+    if location is not None:
+        conflicts += [
+            path
+            for path, _ in find_companion_entries(
+                location, new_name, include_filtered=True
+            )
+        ]
+        conflicts += [
+            f"{path} (refers to '{location.program}/{new_name}')"
+            for path, text in notebooks.items()
+            if rewrite_set_references(
+                text, location.program, new_name, new_name, True, False
+            )[1]
+        ]
+    return conflicts
+
+
+def plan_companions(
+    location: SetLocation, new_name: str, notebooks: Dict[str, str]
+) -> CompanionPlan:
+    include_filtered = filtered_entries_belong_to_set(location)
+    renames = []
+    for path, suffix in find_companion_entries(
+        location, location.name, include_filtered
+    ):
+        folder, entry = os.path.split(path)
+        extension = entry[len(location.name + suffix) :]
+        renames.append((path, os.path.join(folder, new_name + suffix + extension)))
+    renamed = {old for old, _ in renames}
+    references = {}
+    for path, text in notebooks.items():
+        _, count = rewrite_set_references(
+            text,
+            location.program,
+            location.name,
+            new_name,
+            include_filtered,
+            with_heading=path in renamed,
+        )
+        if count:
+            references[path] = count
+    return CompanionPlan(location, new_name, include_filtered, renames, references)
+
+
+def describe_companions(companions: CompanionPlan) -> List[str]:
+    """Lines listing the companion renames and notebook updates."""
+    relative = lambda path: os.path.relpath(  # noqa: E731
+        path, companions.location.project_root
+    )
+    lines = [
+        f"Rename:  {relative(old)} -> {os.path.basename(new)}"
+        for old, new in companions.renames
+    ]
+    old_reference = f"{companions.location.program}/{companions.location.name}"
+    lines += [
+        f"Update:  {relative(path)} ({count} reference(s) to '{old_reference}')"
+        for path, count in companions.notebook_references.items()
+    ]
+    return lines
+
+
 def decide_set_directory_rename(
     set_directory: str, suggestion: str, use_defaults: bool
-) -> Optional[str]:
+) -> Tuple[Optional[str], Optional[CompanionPlan]]:
+    """Return (new set directory, companion plan), or (None, None)."""
     current_name = os.path.basename(set_directory.rstrip(os.sep))
     if use_defaults:
-        return None
+        return None, None
+    location = locate_set(set_directory)
+    notebooks = read_notebooks(location) if location else {}
+
+    def conflicts_of(name):
+        if name == current_name:
+            return []
+        return new_set_name_conflicts(set_directory, name, location, notebooks)
+
     click.echo(f"\n   Data files set directory: '{current_name}'")
     click.echo(f"   Suggested name from the parameter classification: '{suggestion}'")
+    suggestion_conflicts = conflicts_of(suggestion)
+    if suggestion_conflicts:
+        click.echo("   (The suggested name is already taken, see below.)")
     if not click.confirm(
         "   Rename the data files set directory (and its sidecar files)?", default=False
     ):
-        return None
+        return None, None
     parent = os.path.dirname(set_directory.rstrip(os.sep))
+    default = current_name if suggestion_conflicts else suggestion
     while True:
-        new_name = click.prompt("   New directory name", default=suggestion).strip()
+        new_name = click.prompt("   New directory name", default=default).strip()
         if not new_name or os.sep in new_name or new_name in (".", ".."):
             click.echo("   Invalid name.")
             continue
         if new_name == current_name:
-            return None
-        target = os.path.join(parent, new_name)
-        if os.path.exists(target):
-            click.echo(f"   '{target}' already exists. Choose another name.")
+            return None, None
+        conflicts = conflicts_of(new_name)
+        if conflicts:
+            click.echo(
+                f"   '{new_name}' is already taken by:\n"
+                + "\n".join(f"     {conflict}" for conflict in conflicts[:10])
+                + (
+                    f"\n     ... (+{len(conflicts) - 10})"
+                    if len(conflicts) > 10
+                    else ""
+                )
+                + "\n   Choose another name."
+            )
             continue
-        return target
+        break
+
+    companions = plan_companions(location, new_name, notebooks) if location else None
+    if companions is not None and not companions.is_empty():
+        click.echo("\n   Also carrying the set name:")
+        for line in describe_companions(companions):
+            click.echo(f"     {line}")
+        if not click.confirm(
+            "   Rename these and update the notebook references too?", default=True
+        ):
+            companions = None
+    if companions is not None and companions.is_empty():
+        companions = None
+    return os.path.join(parent, new_name), companions
 
 
 # =============================================================================
@@ -1190,9 +1472,9 @@ def plan_standardization(
                 (g.stem + ext, g.target_stem + ext) for ext in g.extensions
             )
 
-    new_set_directory = None
+    new_set_directory, companions = None, None
     if stem_renames or not use_defaults:
-        new_set_directory = decide_set_directory_rename(
+        new_set_directory, companions = decide_set_directory_rename(
             set_directory, suggest_set_name(order, summaries, groups), use_defaults
         )
     sidecar_renames = []
@@ -1215,6 +1497,7 @@ def plan_standardization(
         stem_renames=stem_renames,
         sidecar_renames=sidecar_renames,
         dropped_extra_text=dropped_extra_text,
+        companions=companions,
     )
     return plan, groups
 
@@ -1241,12 +1524,28 @@ def print_plan_preview(
         )
     for old, new in plan.sidecar_renames:
         click.echo(f"   Sidecar:   {os.path.basename(old)} -> {os.path.basename(new)}")
+    if plan.companions:
+        click.echo("   Carrying the set name:")
+        for line in describe_companions(plan.companions):
+            click.echo(f"     {line}")
 
     processed = processed_directory_for(plan.set_directory)
-    if processed and (plan.file_renames or plan.new_set_directory):
+    if processed and plan.file_renames:
         click.echo(
             f"\n   WARNING: processed outputs exist in '{processed}'. They refer to "
             "the current filenames and should be regenerated after renaming."
+        )
+    renamed_along = (
+        {old for old, _ in plan.companions.renames} if plan.companions else set()
+    )
+    if (
+        processed
+        and plan.new_set_directory
+        and os.path.abspath(processed) not in renamed_along
+    ):
+        click.echo(
+            f"\n   WARNING: '{processed}' keeps the old set name: it will no longer "
+            "match the set directory."
         )
 
 
@@ -1271,10 +1570,26 @@ def plan_to_dictionary(plan: RenamePlan, status: str) -> Dict[str, Any]:
         "added_parameters": plan.added_parameters,
         "dropped_extra_text": plan.dropped_extra_text,
         "sidecar_renames": [{"old": o, "new": n} for o, n in plan.sidecar_renames],
+        "companions": companions_to_dictionary(plan.companions),
         "json_filter_updates": [],
         "yaml_experiment_name_updated": None,
         "yaml_note_appended": None,
+        # Filled in while applying: {"path" (final), "references", "heading"}
+        "notebook_reference_updates": [],
         "file_renames": [{"old": o, "new": n} for o, n in plan.file_renames],
+    }
+
+
+def companions_to_dictionary(
+    companions: Optional[CompanionPlan],
+) -> Optional[Dict[str, Any]]:
+    if companions is None:
+        return None
+    return {
+        "program": companions.location.program,
+        "include_filtered": companions.include_filtered,
+        "renames": [{"old": o, "new": n} for o, n in companions.renames],
+        "notebooks_to_update": list(companions.notebook_references),
     }
 
 
@@ -1390,10 +1705,35 @@ def sidecars_with_extension(set_directory: str, extension: str) -> List[str]:
 # =============================================================================
 
 
+def check_path_moves(moves: List[Tuple[str, str]]) -> None:
+    """Every source must exist and no target may: checked before any change."""
+    problems = []
+    for old, new in moves:
+        if not os.path.lexists(old):
+            problems.append(f"'{old}' does not exist.")
+        if os.path.lexists(new):
+            problems.append(f"'{new}' already exists.")
+    if problems:
+        raise StandardizationError(
+            "Cannot rename (nothing was changed):\n  - " + "\n  - ".join(problems)
+        )
+
+
+def path_moves(plan: RenamePlan) -> List[Tuple[str, str]]:
+    """Renames of whole paths, in the order apply_sidecar_changes does them."""
+    moves = list(plan.sidecar_renames)
+    if plan.new_set_directory:
+        moves.append((plan.set_directory, plan.new_set_directory))
+    if plan.companions:
+        moves += plan.companions.renames
+    return moves
+
+
 def apply_plan(
     plan: RenamePlan, manifest_directory: str, logger: LoggingWrapper
 ) -> str:
     set_name = os.path.basename(plan.set_directory.rstrip(os.sep))
+    check_path_moves(path_moves(plan))
     timestamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     manifest_path = os.path.join(
         manifest_directory,
@@ -1453,15 +1793,47 @@ def apply_sidecar_changes(
             note.append(f"Dropped extra text: {', '.join(plan.dropped_extra_text)}")
         if plan.new_set_directory:
             note.append(f"Set renamed from '{set_name}'.")
+        if plan.companions:
+            note.append(
+                f"Also renamed: {len(plan.companions.renames)} processed/output/"
+                f"notebook entries; references updated in "
+                f"{len(plan.companions.notebook_references)} notebook(s)."
+            )
         note.append(f"Manifest: {manifest_path}")
         append_yaml_note(yaml_path, note)
         manifest["yaml_note_appended"] = final_path
 
-    # 3. Sidecars and set directory
+    # 3. Notebook references (before the notebooks are renamed)
+    companions = plan.companions
+    if companions:
+        final_paths = dict(companions.renames)
+        for path in companions.notebook_references:
+            with_heading = path in final_paths
+            count = update_notebook_references(
+                path,
+                companions.location.program,
+                set_name,
+                companions.new_name,
+                companions.include_filtered,
+                with_heading,
+            )
+            if count:
+                manifest["notebook_reference_updates"].append(
+                    {
+                        "path": final_paths.get(path, path),
+                        "references": count,
+                        "heading": with_heading,
+                    }
+                )
+        write_yaml(manifest_path, manifest)
+
+    # 4. Sidecars, set directory, and what else carries the set name
     for old, new in plan.sidecar_renames:
         rename_path(old, new)
     if plan.new_set_directory:
         rename_path(plan.set_directory, plan.new_set_directory)
+    for old, new in companions.renames if companions else []:
+        rename_path(old, new)
 
 
 def undo_from_manifest(manifest_path: str, logger: LoggingWrapper) -> None:
@@ -1482,24 +1854,50 @@ def undo_from_manifest(manifest_path: str, logger: LoggingWrapper) -> None:
     if not os.path.isdir(current_directory):
         raise StandardizationError(f"Directory '{current_directory}' not found.")
 
+    # Manifests written before companions were handled have no such keys
+    companions = manifest.get("companions")
+    companion_renames = companions["renames"] if companions else []
+    notebook_updates = manifest.get("notebook_reference_updates", [])
+
     click.echo(
         f"   Undoing {len(manifest['file_renames'])} file renames in '{current_directory}'."
     )
+    if companions:
+        click.echo(
+            f"   Also renaming back {len(companion_renames)} processed/output/notebook "
+            f"entries and restoring the references in {len(notebook_updates)} "
+            "notebook(s)."
+        )
     if not click.confirm("   Proceed?", default=False):
         click.echo("   Nothing changed.")
         return
 
     # Reverse order of apply_plan
+    reverse_moves = [(e["new"], e["old"]) for e in reversed(companion_renames)]
     if manifest["new_set_directory"]:
-        rename_path(manifest["new_set_directory"], set_directory)
-    for entry in reversed(manifest["sidecar_renames"]):
-        rename_path(entry["new"], entry["old"])
+        reverse_moves.append((manifest["new_set_directory"], set_directory))
+    reverse_moves += [
+        (e["new"], e["old"]) for e in reversed(manifest["sidecar_renames"])
+    ]
+    check_path_moves(reverse_moves)
+    for new, old in reverse_moves:
+        rename_path(new, old)
 
     def original_path(path):
-        for entry in manifest["sidecar_renames"]:
+        for entry in manifest["sidecar_renames"] + companion_renames:
             if entry["new"] == path:
                 return entry["old"]
         return path
+
+    for update in notebook_updates:
+        update_notebook_references(
+            original_path(update["path"]),
+            companions["program"],
+            os.path.basename(manifest["new_set_directory"]),
+            os.path.basename(set_directory),
+            companions["include_filtered"],
+            update["heading"],
+        )
 
     for update in manifest["json_filter_updates"]:
         reverse = {new: old for old, new in update["replacements"].items()}

@@ -81,7 +81,10 @@ def mixed_mass_set(tmp_path):
     The motivating case: an am=0.02 batch named without the bare mass and
     an am=0.04 batch named with it, plus ".yaml" and ".json" sidecars.
     """
-    parent = tmp_path / "raw" / "invert"
+    return build_mixed_mass_set(tmp_path / "raw" / "invert")
+
+
+def build_mixed_mass_set(parent):
     set_directory = parent / "KL_demo"
     set_directory.mkdir(parents=True)
     for n in (1, 2, 3):
@@ -849,3 +852,279 @@ class TestGenericSolverEpsilon:
         assert (
             "Inner_solver_epsilon is 1e-12 in the filename but 1e-14" in result.output
         )
+
+
+# =============================================================================
+# SET NAME CARRIED BY PROCESSED, OUTPUT AND NOTEBOOK ENTRIES
+# =============================================================================
+
+
+def notebook_text(*sources) -> str:
+    """A notebook file, written the way Jupyter writes it."""
+    cells = [
+        {"cell_type": "markdown", "metadata": {}, "source": list(source)}
+        for source in sources
+    ]
+    return json.dumps({"cells": cells, "metadata": {}, "nbformat": 4}, indent=1)
+
+
+def tree_snapshot(root, skip=()):
+    """{relative path: contents} of every file under root (".json" parsed)."""
+    files = {}
+    for directory, _, filenames in os.walk(root):
+        for filename in filenames:
+            path = os.path.join(directory, filename)
+            relative = os.path.relpath(path, root)
+            if not any(part in relative for part in skip):
+                text = open(path).read()
+                files[relative] = json.loads(text) if path.endswith(".json") else text
+    return files
+
+
+@pytest.fixture
+def project_set(tmp_path):
+    """
+    The mixed mass set placed in a full project layout, with processed,
+    output and notebook entries named after it, and a notebook of another
+    set that refers to it.
+    """
+    set_directory = build_mixed_mass_set(tmp_path / "data_files" / "raw" / "invert")
+    for parts in (
+        ("data_files", "processed", "invert", "KL_demo"),
+        ("data_files", "processed", "invert", "KL_demo_filtered"),
+        ("data_files", "processed", "invert", "KL_demo_adjusted"),  # Other set
+        ("data_files", "processed", "sign_squared_violation", "KL_demo"),
+        ("output", "plots", "invert", "KL_demo"),
+        ("output", "tables", "invert", "KL_demo"),
+    ):
+        directory = tmp_path.joinpath(*parts)
+        directory.mkdir(parents=True)
+        (directory / "result.csv").write_text("value\n1\n")
+    plots = tmp_path / "notebooks" / "plots" / "invert"
+    tables = tmp_path / "notebooks" / "tables" / "invert"
+    plots.mkdir(parents=True)
+    tables.mkdir(parents=True)
+    (plots / "KL_demo.ipynb").write_text(
+        notebook_text(
+            ["# KL_demo"],
+            [
+                'ROOT, "data_files/processed/invert/KL_demo/"\n',
+                'ROOT, "output/plots/invert/KL_demo/"\n',
+                '"data_files/raw/invert/KL_demo.json"',
+            ],
+        )
+    )
+    (tables / "Combined.ipynb").write_text(
+        notebook_text(
+            ["# Combined"],
+            [
+                '"data_files/processed/invert/KL_demo_filtered/"\n',
+                '"data_files/processed/invert/KL_demo_adjusted/"\n',
+                '"data_files/processed/sign_squared_violation/KL_demo/"',
+            ],
+        )
+    )
+    return set_directory
+
+
+class TestRewriteSetReferences:
+    def rewrite(self, text, include_filtered=True, with_heading=False):
+        return sqf.rewrite_set_references(
+            text, "invert", "KL_demo", "KL_new", include_filtered, with_heading
+        )
+
+    @pytest.mark.parametrize(
+        "text, expected",
+        [
+            ('"processed/invert/KL_demo/"', '"processed/invert/KL_new/"'),
+            ('"raw/invert/KL_demo.json"', '"raw/invert/KL_new.json"'),
+            ('"invert/KL_demo"', '"invert/KL_new"'),
+            ('"invert/KL_demo_filtered/"', '"invert/KL_new_filtered/"'),
+        ],
+    )
+    def test_references_to_the_set_are_updated(self, text, expected):
+        assert self.rewrite(text) == (expected, 1)
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            '"processed/invert/KL_demo_adjusted/"',  # Another set
+            '"processed/invert/KL_demo_filtered_old/"',
+            '"processed/sign_squared_violation/KL_demo/"',  # Another program
+            '"processed/no_invert/KL_demo/"',
+            "# KL_demo",  # Heading, not asked for
+        ],
+    )
+    def test_other_text_is_left_alone(self, text):
+        assert self.rewrite(text) == (text, 0)
+
+    def test_filtered_entries_of_a_separate_set_are_left_alone(self):
+        text = '"invert/KL_demo_filtered/"'
+        assert self.rewrite(text, include_filtered=False) == (text, 0)
+
+    def test_heading_is_updated_on_request(self):
+        text = notebook_text(["# KL_demo\n", "Text about KL_demo"])
+        new_text, count = self.rewrite(text, with_heading=True)
+        assert count == 1
+        sources = json.loads(new_text)["cells"][0]["source"]
+        assert sources == ["# KL_new\n", "Text about KL_demo"]
+
+
+class TestSetNameConflicts:
+    def answers(self, *names):
+        return "cSW,rho,mu\ny\n" + "".join(f"{name}\n" for name in names) + "n\n"
+
+    @pytest.mark.parametrize(
+        "occupied",
+        [
+            ("data_files", "raw", "invert", "KL_taken"),
+            ("data_files", "raw", "invert", "KL_taken.yaml"),
+            ("data_files", "processed", "invert", "KL_taken"),
+            ("data_files", "processed", "invert", "KL_taken_filtered"),
+            ("output", "tables", "invert", "KL_taken"),
+            ("notebooks", "plots", "invert", "KL_taken.ipynb"),
+        ],
+    )
+    def test_taken_name_is_refused(self, project_set, tmp_path, occupied):
+        path = tmp_path.joinpath(*occupied)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("")
+        result = run_script(
+            ["-set_dir", str(project_set)], answers=self.answers("KL_taken", "KL_free")
+        )
+        assert result.exit_code == 0, result.output
+        assert "'KL_taken' is already taken by" in result.output
+        assert str(path) in result.output
+        assert "KL_free" in result.output.split("Choose another name.")[1]
+
+    def test_name_referred_to_by_a_notebook_is_refused(self, project_set, tmp_path):
+        (tmp_path / "notebooks" / "tables" / "invert" / "Other.ipynb").write_text(
+            notebook_text(['"data_files/processed/invert/KL_taken/"'])
+        )
+        result = run_script(
+            ["-set_dir", str(project_set)], answers=self.answers("KL_taken", "KL_free")
+        )
+        assert "(refers to 'invert/KL_taken')" in result.output
+
+    def test_taken_suggestion_is_not_offered_as_default(
+        self, project_set, tmp_path, monkeypatch
+    ):
+        (tmp_path / "output" / "plots" / "invert" / "KL_taken").mkdir()
+        defaults = []
+
+        def prompt(text, default=None, **_):
+            defaults.append(default)
+            return default
+
+        monkeypatch.setattr(sqf.click, "confirm", lambda *a, **k: True)
+        monkeypatch.setattr(sqf.click, "prompt", prompt)
+        assert sqf.decide_set_directory_rename(
+            str(project_set), "KL_taken", use_defaults=False
+        ) == (None, None)
+        assert defaults == ["KL_demo"]
+
+    def test_filtered_entries_of_a_separate_raw_set_are_not_companions(
+        self, project_set
+    ):
+        (project_set.parent / "KL_demo_filtered").mkdir()
+        location = sqf.locate_set(str(project_set))
+        companions = sqf.plan_companions(location, "KL_new", {})
+        renamed = [os.path.basename(old) for old, _ in companions.renames]
+        assert "KL_demo_filtered" not in renamed
+        assert "KL_demo" in renamed
+
+    def test_set_outside_the_project_layout_has_no_companions(self, mixed_mass_set):
+        assert sqf.locate_set(str(mixed_mass_set)) is None
+
+
+class TestPreflightCheck:
+    def test_existing_target_stops_before_any_change(self, mixed_mass_set, tmp_path):
+        parent = mixed_mass_set.parent
+        (parent / "KL_new.yaml").write_text("stale sidecar\n")
+        before = tree_snapshot(tmp_path)
+        stem = f"{KL_PREFIX}_n1_config0056800"
+        plan = sqf.RenamePlan(
+            set_directory=str(mixed_mass_set),
+            new_set_directory=str(parent / "KL_new"),
+            parameters_order=[],
+            kept_constants=[],
+            dropped_constants=[],
+            added_parameters=[],
+            file_renames=[(stem + ".txt", "renamed.txt")],
+            stem_renames={stem: "renamed"},
+            sidecar_renames=[(str(parent / "KL_demo.yaml"), str(parent / "KL_new.yaml"))],
+        )
+        logger = sqf.LoggingWrapper(str(tmp_path), None, False)
+        with pytest.raises(sqf.StandardizationError, match="nothing was changed"):
+            sqf.apply_plan(plan, str(parent), logger)
+        assert tree_snapshot(tmp_path) == before
+
+
+class TestApplyAndUndoWithCompanions:
+    ANSWERS = "cSW,rho,mu\ny\nKL_several_m_varying_n\ny\ny\n"
+    NEW = "KL_several_m_varying_n"
+
+    def apply(self, project_set):
+        result = run_script(
+            ["-set_dir", str(project_set), "-apply"], answers=self.ANSWERS
+        )
+        assert result.exit_code == 0, result.output
+        parent = project_set.parent
+        manifests = [p for p in os.listdir(parent) if "standardization" in p]
+        assert len(manifests) == 1
+        return parent / manifests[0]
+
+    def test_apply_renames_companions_and_updates_notebooks(
+        self, project_set, tmp_path
+    ):
+        manifest_path = self.apply(project_set)
+        processed = tmp_path / "data_files" / "processed"
+        assert sorted(os.listdir(processed / "invert")) == sorted(
+            [self.NEW, f"{self.NEW}_filtered", "KL_demo_adjusted"]
+        )
+        assert (processed / "sign_squared_violation" / "KL_demo").is_dir()
+        for kind in ("plots", "tables"):
+            assert os.listdir(tmp_path / "output" / kind / "invert") == [self.NEW]
+        plots = tmp_path / "notebooks" / "plots" / "invert"
+        assert os.listdir(plots) == [f"{self.NEW}.ipynb"]
+
+        sources = json.loads((plots / f"{self.NEW}.ipynb").read_text())["cells"]
+        assert sources[0]["source"] == [f"# {self.NEW}"]
+        assert sources[1]["source"] == [
+            f'ROOT, "data_files/processed/invert/{self.NEW}/"\n',
+            f'ROOT, "output/plots/invert/{self.NEW}/"\n',
+            f'"data_files/raw/invert/{self.NEW}.json"',
+        ]
+        combined = tmp_path / "notebooks" / "tables" / "invert" / "Combined.ipynb"
+        assert json.loads(combined.read_text())["cells"][1]["source"] == [
+            f'"data_files/processed/invert/{self.NEW}_filtered/"\n',
+            '"data_files/processed/invert/KL_demo_adjusted/"\n',
+            '"data_files/processed/sign_squared_violation/KL_demo/"',
+        ]
+
+        manifest = yaml.safe_load(manifest_path.read_text())
+        assert manifest["status"] == "applied"
+        assert len(manifest["companions"]["renames"]) == 5
+        assert sorted(
+            (os.path.basename(u["path"]), u["references"], u["heading"])
+            for u in manifest["notebook_reference_updates"]
+        ) == [("Combined.ipynb", 1, False), (f"{self.NEW}.ipynb", 4, True)]
+
+    def test_undo_restores_everything(self, project_set, tmp_path):
+        skip = (".yaml",)  # The sidecar note and the manifest are expected
+        before = tree_snapshot(tmp_path, skip)
+        manifest_path = self.apply(project_set)
+        assert tree_snapshot(tmp_path, skip) != before
+
+        result = run_script(["-undo", str(manifest_path)], answers="y\n")
+        assert result.exit_code == 0, result.output
+        assert "Also renaming back 5" in result.output
+        assert tree_snapshot(tmp_path, skip) == before
+
+    def test_declining_companions_renames_only_the_set(self, project_set, tmp_path):
+        answers = "cSW,rho,mu\ny\nKL_several_m_varying_n\nn\ny\n"
+        result = run_script(["-set_dir", str(project_set), "-apply"], answers=answers)
+        assert result.exit_code == 0, result.output
+        assert (project_set.parent / self.NEW).is_dir()
+        assert (tmp_path / "data_files" / "processed" / "invert" / "KL_demo").is_dir()
+        assert "keeps the old set name" in result.output
