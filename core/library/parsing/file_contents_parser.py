@@ -256,20 +256,33 @@ def extract_scalar_parameters_from_file_contents(
         regexes = param_info["regex_pattern"]
         expected_type = param_info["type"]
         line_exclusion = param_info.get("line_exclusion")
+        # Values printed on an unlabelled line are read that many lines
+        # after the line with the identifier
+        line_offsets = param_info.get("value_line_offset", 0)
 
         # A parameter may have several alternative formats: identifiers
-        # (and optionally regexes) given as tuples are paired by position
+        # (and optionally regexes and line offsets) given as tuples are
+        # paired by position
         if isinstance(identifiers, str):
             identifiers = (identifiers,)
         if isinstance(regexes, str):
             regexes = (regexes,) * len(identifiers)
+        if isinstance(line_offsets, int):
+            line_offsets = (line_offsets,) * len(identifiers)
 
-        for line_identifier, regex_pattern in zip(identifiers, regexes):
+        for line_identifier, regex_pattern, line_offset in zip(
+            identifiers, regexes, line_offsets
+        ):
             matched_line = _find_line_with_identifier(
                 file_contents_list, line_identifier, line_exclusion
             )
             if not matched_line:
                 continue
+            if line_offset:
+                line_index = file_contents_list.index(matched_line) + line_offset
+                if line_index >= len(file_contents_list):
+                    continue
+                matched_line = file_contents_list[line_index]
             extracted_value = _extract_parameter_from_line(
                 matched_line, regex_pattern, param_name, expected_type, logger
             )

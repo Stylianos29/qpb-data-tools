@@ -48,6 +48,9 @@ Main program type:
           summary block ("Extreme eigenvalues of ..." and "Condition
           number ="), which is printed also by runs that reached the
           iteration cap without converging
+        - kernel_eigenvalue_estimation ("eigens" programs on the bare
+          kernel): the final "Done, kappa = ..., CN = ..." line, which
+          is also the line that identifies the program
         - all other programs: "per stochastic source"
 
 Safety rules:
@@ -134,6 +137,10 @@ COMPLETION_MARKERS: Dict[str, Tuple[Tuple[str, ...], ...]] = {
     "overlap_eigenvalue_estimation": (
         ("Extreme eigenvalues of", "Condition number ="),
     ),
+    # The final line that identifies the program, printed also by runs
+    # that reached the iteration cap ("Not converged after Lanczos max
+    # iters = ..."), so interrupted runs show no program type at all
+    "kernel_eigenvalue_estimation": (("Done, kappa =",),),
 }
 DEFAULT_COMPLETION_MARKERS: Tuple[Tuple[str, ...], ...] = (("per stochastic source",),)
 

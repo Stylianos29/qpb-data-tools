@@ -438,9 +438,7 @@ class DataFrameAnalyzer(_DataFrameInspector):
         if grouping_columns:
             # dropna=False: rows where a grouping parameter is missing form
             # their own group instead of being silently discarded
-            return self.dataframe.groupby(
-                grouping_columns, observed=True, dropna=False
-            )
+            return self.dataframe.groupby(grouping_columns, observed=True, dropna=False)
         else:
             # Group by a dummy value to return the entire dataframe
             return self.dataframe.groupby(lambda _: "Dummy", observed=True)

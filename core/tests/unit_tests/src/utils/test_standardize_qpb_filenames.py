@@ -1052,7 +1052,9 @@ class TestPreflightCheck:
             added_parameters=[],
             file_renames=[(stem + ".txt", "renamed.txt")],
             stem_renames={stem: "renamed"},
-            sidecar_renames=[(str(parent / "KL_demo.yaml"), str(parent / "KL_new.yaml"))],
+            sidecar_renames=[
+                (str(parent / "KL_demo.yaml"), str(parent / "KL_new.yaml"))
+            ],
         )
         logger = sqf.LoggingWrapper(str(tmp_path), None, False)
         with pytest.raises(sqf.StandardizationError, match="nothing was changed"):

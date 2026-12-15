@@ -71,3 +71,24 @@ def test_forward_average_excludes_overhead():
     assert df["Average_core_hours_per_vector"].iloc[0] == pytest.approx(
         72 * 150.0 / 3600
     )
+
+
+@pytest.mark.parametrize(
+    "program_type, time_column",
+    [
+        ("overlap_eigenvalue_estimation", "Overlap_Lanczos_total_calculation_time"),
+        ("kernel_eigenvalue_estimation", "Total_calculation_time"),
+    ],
+)
+def test_eigenvalue_estimation_total_core_hours(program_type, time_column):
+    df = pd.DataFrame(
+        {
+            "Main_program_type": [program_type] * 2,
+            time_column: [360.0, 720.0],
+            "Number_of_cores": [64, 64],
+        }
+    )
+    df = AnalysisCaseProcessor(df).process_analysis_cases()
+
+    assert df["Total_core_hours"].tolist() == pytest.approx([6.4, 12.8])
+    assert "Average_wall_clock_time_per_vector" not in df.columns

@@ -266,6 +266,8 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
     },
     "Number_of_vectors": {
         "line_identifier": "Done,",
+        # Final line of kernel eigenvalue estimation, which has no vectors
+        "line_exclusion": "Done, kappa",
         "regex_pattern": r"Done,\s*(\d+)\s*vectors",
         "type": int,
     },
@@ -290,8 +292,11 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
         "regex_pattern": r" done, (\d+) vectors",
         "type": int,
     },
+    # Wall-clock time of the whole run. Invert and forward programs print
+    # "... vectors in t = 1234.5 sec"; kernel eigenvalue estimation prints
+    # "Done, kappa = 0.166667, CN = +949337.560282, in t = 190.585 sec"
     "Total_calculation_time": {
-        "line_identifier": "vectors in t =",
+        "line_identifier": ("vectors in t =", "Done, kappa ="),
         "regex_pattern": r"t = (\d+(?:\.\d+)?) sec",
         "type": float,
     },
@@ -340,14 +345,27 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
         "regex_pattern": r"(\d+(\.\d+)?)",
         "type": float,
     },
+    # Extreme eigenvalues of the kernel Lanczos. Chebyshev/Zolotarev
+    # programs label them; kernel eigenvalue estimation programs print
+    # them unlabelled, as "index min max", on the line after the final
+    #   Done, kappa = 0.166667, CN = +949337.560282, in t = 190.585 sec
+    #      0 4.976520e-05 4.724397e+01
     "Minimum_eigenvalue_squared": {
-        "line_identifier": "Min eigenvalue squared =",
-        "regex_pattern": r"(\d+(\.\d+)?)",
+        "line_identifier": ("Min eigenvalue squared =", "Done, kappa ="),
+        "regex_pattern": (
+            r"(\d+(\.\d+)?)",
+            r"^\s*\d+\s+([+-]?\d+(?:\.\d+)?e[+-]\d+)\s+[+-]?\d",
+        ),
+        "value_line_offset": (0, 1),
         "type": float,
     },
     "Maximum_eigenvalue_squared": {
-        "line_identifier": "Max eigenvalue squared =",
-        "regex_pattern": r"(\d+(\.\d+)?)",
+        "line_identifier": ("Max eigenvalue squared =", "Done, kappa ="),
+        "regex_pattern": (
+            r"(\d+(\.\d+)?)",
+            r"^\s*\d+\s+[+-]?\d+(?:\.\d+)?e[+-]\d+\s+([+-]?\d+(?:\.\d+)?e[+-]\d+)",
+        ),
+        "value_line_offset": (0, 1),
         "type": float,
     },
     "Total_overhead_time": {
@@ -709,4 +727,12 @@ MAIN_PROGRAM_TYPE_MAPPING = {
     # Runs that hit the iteration cap without converging never print the
     # "Lanczos converged after" line, but still print per-iteration lines
     "Lanczos iter =": "overlap_eigenvalue_estimation",
+    # Kernel (bare Dslash) eigenvalue estimation ("eigens" programs on the
+    # kernel operator itself): Lanczos for the extreme eigenvalues of the
+    # kernel, ending with "Done, kappa = 0.166667, CN = +9.49e+05, in t =
+    # 190.6 sec", also when the iteration cap is reached. Only this final
+    # line can identify it: the per-iteration "iter = ..., CN = .../... =
+    # ..." lines are printed also by the Chebyshev and Zolotarev programs,
+    # which estimate the kernel's spectral bounds before their main task
+    "Done, kappa =": "kernel_eigenvalue_estimation",
 }

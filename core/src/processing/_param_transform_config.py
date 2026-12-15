@@ -30,7 +30,17 @@ meaningless: it is not defaulted, not deduced from HDF5, and not
 validated against Calculation_result_per_vector.
 """
 
-PROGRAM_TYPES_WITHOUT_VECTORS = ("overlap_eigenvalue_estimation",)
+PROGRAM_TYPES_WITHOUT_VECTORS = (
+    "overlap_eigenvalue_estimation",
+    "kernel_eigenvalue_estimation",
+)
+
+# Eigenvalue estimation programs: each has its own analysis case (see
+# ANALYSIS_CASES), costed per whole run
+EIGENVALUE_ESTIMATION_PROGRAM_TYPES = (
+    "overlap_eigenvalue_estimation",
+    "kernel_eigenvalue_estimation",
+)
 
 RATIONAL_ORDER_RESOLUTION_MAPPING = {
     "Diagonal KL": "KL_diagonal_order",
@@ -302,6 +312,15 @@ HDF5_PROCESSING_RULES = {
         "aggregation_method": "mean_with_error",
         "condition": "all_lengths_greater_than_one",
     },
+    # Kernel eigenvalue estimation prints no total iteration count: it is
+    # the last per-iteration "iter = ..., CN = ..." line. Only for that
+    # program ("program_types"): Chebyshev/Zolotarev programs print those
+    # lines every 100 iterations only, and their total is parsed directly.
+    "Lanczos_iterations_running_count": {
+        "output_pattern": "Total_number_of_Lanczos_iterations",
+        "aggregation_method": "last_value",
+        "program_types": ("kernel_eigenvalue_estimation",),
+    },
     "Number_of_kernel_applications_per_MSCG": {
         "output_pattern": "Average_number_of_kernel_applications_per_{unit}",
         "aggregation_method": "sum_then_divide",
@@ -353,6 +372,9 @@ ANALYSIS_CASES = {
     "overlap_eigenvalue_estimation": {
         "time_cost_input": "Overlap_Lanczos_total_calculation_time",
     },
+    "kernel_eigenvalue_estimation": {
+        "time_cost_input": "Total_calculation_time",
+    },
 }
 
 # =============================================================================
@@ -375,10 +397,10 @@ TIME_COST_CALCULATIONS = {
         "forward_case": {
             "output_column": "Average_core_hours_per_vector",
         },
-        # Whole-run cost: Number_of_cores × time / 3600 (no unit division)
+        # Whole-run cost: Number_of_cores × time / 3600 (no unit division),
+        # with the time column of the program's ANALYSIS_CASES entry
         "eigenvalue_estimation_case": {
             "output_column": "Total_core_hours",
-            "input_column": "Overlap_Lanczos_total_calculation_time",
         },
     },
     "overhead_core_hours": {

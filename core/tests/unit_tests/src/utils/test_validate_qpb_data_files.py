@@ -60,6 +60,37 @@ def eigens_log(iterations=3, converged=True, summary=True):
     return text
 
 
+def kernel_eigens_log(iterations=3, converged=True, done=True):
+    text = HEADER + " kappa = 0.166667\n Max Lanczos iters = 1000\n"
+    for i in range(3, iterations + 3):
+        text += (
+            f" iter = {i:4d}, CN = 4.72e+01/4.97e-05 = 9.49e+05 "
+            "(change = 7.58e-04, target = 1.000000e-03)\n"
+        )
+    if not converged:
+        text += (
+            " Not converged after Lanczos max iters = 1000, "
+            "reporting the last estimates\n"
+        )
+    if done:
+        text += (
+            " Done, kappa = 0.166667, CN = +949337.560282, in t = 190.585 sec\n"
+            "   0 4.976520e-05 4.724397e+01\n"
+        )
+    return text
+
+
+def chebyshev_invert_log():
+    # Chebyshev/Zolotarev programs run the same kernel Lanczos first, but
+    # print no "Done, kappa = ..." line
+    return (
+        HEADER + "\titer =  101, CN = 1.63e+00/1.37e-03 = 1.19e+03 "
+        "(change = 4.69e-07, target = 1.000000e-10)\n"
+        " Total number of Lanczos algorithm iterations = 148\n"
+        " CG done, 12 vectors in t = 10.5 sec\n"
+    )
+
+
 def sign_squared_log(complete=True, legacy=False):
     square = "" if legacy else "^2"
     text = HEADER + f" Done vector = 1 / 1, || Sign^2(X) - 1 ||{square} = 1.2e-10\n"
@@ -127,6 +158,30 @@ class TestLogFileClassification:
         status = self.classify(tmp_path, eigens_log(converged=False, summary=False))
         assert status.program_type == "overlap_eigenvalue_estimation"
         assert not status.complete
+
+    def test_converged_kernel_eigens_log(self, tmp_path):
+        status = self.classify(tmp_path, kernel_eigens_log())
+        assert (status.program_type, status.complete) == (
+            "kernel_eigenvalue_estimation",
+            True,
+        )
+
+    def test_kernel_eigens_log_at_iteration_cap_is_complete(self, tmp_path):
+        status = self.classify(
+            tmp_path, kernel_eigens_log(iterations=998, converged=False)
+        )
+        assert (status.program_type, status.complete) == (
+            "kernel_eigenvalue_estimation",
+            True,
+        )
+
+    def test_interrupted_kernel_eigens_log_shows_no_program_type(self, tmp_path):
+        status = self.classify(tmp_path, kernel_eigens_log(done=False))
+        assert (status.program_type, status.complete) == (None, False)
+
+    def test_kernel_lanczos_lines_of_other_programs_are_ignored(self, tmp_path):
+        status = self.classify(tmp_path, chebyshev_invert_log())
+        assert (status.program_type, status.complete) == ("invert", True)
 
     def test_sign_squared_log_needs_final_summary(self, tmp_path):
         assert self.classify(tmp_path, sign_squared_log()).complete

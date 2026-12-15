@@ -167,3 +167,46 @@ class TestMainProgramTypeDetection:
     def test_sign_squared_values_are_not_mistaken_for_violation(self):
         line = " Done vector = 1 / 10, || Sign^2(X) ||^2 = 1.000001e+00\n"
         assert self._main_program_type(line) == "sign_squared_values"
+
+
+class TestKernelEigenvalueEstimation:
+    """
+    Kernel eigenvalue estimation logs end with a "Done, kappa = ..." line
+    and an unlabelled "index min max" line with the final eigenvalues.
+    """
+
+    LINES = _log_header() + [
+        " kappa = 0.166667\n",
+        " Max Lanczos iters = 1000\n",
+        " iter =  999, CN = 4.724397e+01/4.984072e-05 = 9.478990e+05"
+        " (change = 7.595558e-04, target = 1.000000e-03)\n",
+        " iter = 1000, CN = 4.724397e+01/4.976520e-05 = 9.493376e+05"
+        " (change = 7.582209e-04, target = 1.000000e-03)\n",
+        " Not converged after Lanczos max iters = 1000,"
+        " reporting the last estimates\n",
+        " Done, kappa = 0.166667, CN = +949337.560282, in t = 190.585 sec\n",
+        "   0 4.976520e-05 4.724397e+01\n",
+    ]
+
+    def test_results(self):
+        result = extract_scalar_parameters_from_file_contents(self.LINES)
+        assert result["Main_program_type"] == "kernel_eigenvalue_estimation"
+        assert result["Minimum_eigenvalue_squared"] == 4.976520e-05
+        assert result["Maximum_eigenvalue_squared"] == 4.724397e01
+        assert result["Total_calculation_time"] == 190.585
+        assert result["Kappa_value"] == 0.166667
+        assert "Number_of_vectors" not in result
+
+    def test_missing_eigenvalue_line(self):
+        result = extract_scalar_parameters_from_file_contents(self.LINES[:-1])
+        assert "Minimum_eigenvalue_squared" not in result
+        assert "Maximum_eigenvalue_squared" not in result
+
+    def test_labelled_chebyshev_eigenvalues_still_parsed(self):
+        lines = _log_header() + [
+            " Min eigenvalue squared = 0.0006370752582640\n",
+            " Max eigenvalue squared = 1.6264183259966287\n",
+        ]
+        result = extract_scalar_parameters_from_file_contents(lines)
+        assert result["Minimum_eigenvalue_squared"] == 0.0006370752582640
+        assert result["Maximum_eigenvalue_squared"] == 1.6264183259966287

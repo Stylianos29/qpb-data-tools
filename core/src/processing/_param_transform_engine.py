@@ -15,6 +15,7 @@ import pandas as pd
 
 from src.processing._param_transform_config import (
     PROGRAM_TYPES_WITHOUT_VECTORS,
+    EIGENVALUE_ESTIMATION_PROGRAM_TYPES,
     RATIONAL_ORDER_RESOLUTION_MAPPING,
     SOLVER_PARAMETER_RESOLUTION_RULES,
     RAW_SOLVER_PARAMETER_NAMES,
@@ -642,6 +643,17 @@ class HDF5ParameterProcessor:
         self.dataframe[output_column] = self.dataframe["Filename"].map(result_dict)
         self.logger.info(f"    Added: {len(result_dict)} single values")
 
+    def _add_last_value_column(self, dataset_dict: Dict, output_column: str) -> None:
+        """Add column with the last element of each (non-empty) dataset."""
+        result_dict = {
+            filename: np.asarray(dataset_values)[-1].item()
+            for filename, dataset_values in dataset_dict.items()
+            if len(dataset_values) > 0
+        }
+
+        self.dataframe[output_column] = self.dataframe["Filename"].map(result_dict)
+        self.logger.info(f"    Added: {len(result_dict)} last values")
+
     def _add_mean_column(self, dataset_dict: Dict, output_column: str) -> None:
         """Add column with mean values (no error)."""
         result_dict = {}
@@ -806,10 +818,20 @@ class HDF5ParameterProcessor:
             self.logger.debug(f"  Skipping {dataset_name} (not in HDF5)")
             return
 
+        main_program_type = _get_main_program_type(self.dataframe)
+
+        # Rules restricted to some program types
+        if (
+            "program_types" in config
+            and main_program_type not in config["program_types"]
+        ):
+            self.logger.debug(
+                f"  Skipping {dataset_name} (not for '{main_program_type}')"
+            )
+            return
+
         # Apply program-type-specific overrides of the rule, if any
-        overrides = config.get("program_type_overrides", {}).get(
-            _get_main_program_type(self.dataframe)
-        )
+        overrides = config.get("program_type_overrides", {}).get(main_program_type)
         if overrides:
             config = {**config, **overrides}
 
@@ -841,6 +863,8 @@ class HDF5ParameterProcessor:
                 self._add_single_value_column(dataset_dict, output_column)
             elif aggregation_method == "mean":
                 self._add_mean_column(dataset_dict, output_column)
+            elif aggregation_method == "last_value":
+                self._add_last_value_column(dataset_dict, output_column)
             elif aggregation_method == "sum":
                 self._add_sum_column(dataset_dict, output_column)
             elif aggregation_method == "sum_then_divide":
@@ -1316,12 +1340,13 @@ class AnalysisCaseProcessor:
         inversions.
 
         Returns:
-            "inversions", "forward_operator_applications" or
-            "overlap_eigenvalue_estimation"
+            "inversions", "forward_operator_applications", or the
+            program type of an eigenvalue estimation program
         """
         # Eigenvalue estimation is identified by program type
-        if _get_main_program_type(self.dataframe) == "overlap_eigenvalue_estimation":
-            return "overlap_eigenvalue_estimation"
+        main_program_type = _get_main_program_type(self.dataframe)
+        if main_program_type in EIGENVALUE_ESTIMATION_PROGRAM_TYPES:
+            return main_program_type
 
         # Simple logic: presence of Number_of_spinors indicates
         # inversion case
@@ -1387,9 +1412,14 @@ class AnalysisCaseProcessor:
 
     def _apply_time_cost_calculations(self, analysis_case: str) -> None:
         """Apply time and cost calculations for the given case."""
-        if analysis_case == "overlap_eigenvalue_estimation":
+        if analysis_case in EIGENVALUE_ESTIMATION_PROGRAM_TYPES:
             self._calculate_total_core_hours(
-                TIME_COST_CALCULATIONS["core_hours"]["eigenvalue_estimation_case"]
+                {
+                    **TIME_COST_CALCULATIONS["core_hours"][
+                        "eigenvalue_estimation_case"
+                    ],
+                    "input_column": ANALYSIS_CASES[analysis_case]["time_cost_input"],
+                }
             )
             return
 
