@@ -1,10 +1,30 @@
 # experiment_metadata_template.yaml
 # Machine-readable template for experiment logging
-# Placeholders marked with {{ }} can be programmatically filled
+# Placeholders marked with {{ }} can be programmatically filled.
+#
+# core/src/utils/create_set_metadata_file.py writes this file for a set,
+# with the "files", "resources" and "parameters" sections read from its
+# qpb log files, and the pipeline keeps those sections up to date.
 
 experiment:
-  date: "{{ YYYY-MM-DD }}"
+  name: "{{ set_name }}"
+  created: "{{ YYYY-MM-DD }}"
   status: "{{ planning | running | completed | failed | archived }}"
+  program: "{{ program }}"
+
+# Read from the qpb log files
+files:
+  "{{ .extension }}": "{{ count }}"
+
+# Read from the qpb log files: the "Cluster:", "Partition:" and "Number of
+# nodes:" lines the job script prints, and qpb's process grid and threads
+resources:
+  cluster: "{{ cluster }}"
+  partition: "{{ partition }}"
+  nodes: "{{ N }}"
+  mpi_geometry: ["{{ Pt }}", "{{ Pz }}", "{{ Py }}", "{{ Px }}"]
+  mpi_processes: "{{ Pt * Pz * Py * Px }}"
+  threads_per_process: "{{ N }}"
 
 # Why did I do this?
 purpose: |
@@ -19,26 +39,17 @@ method: |
      - What data is/isn't meaningful?
      - Any unusual choices that need explanation? }}
 
+# Read from the qpb log files
 parameters:
   varied:
-    {{ param_name }}: [{{ value1, value2, value3 }}]
-  
+    "{{ param_name }}": ["{{ value1 }}", "{{ value2 }}", "{{ value3 }}"]
   fixed:
-    {{ param_name }}: {{ value }}
-
-# What did I find?
-result: |
-  {{ Summary of findings. Use [TODO] if analysis not complete yet. }}
-
-# What's next?
-next: |
-  {{ List immediate analysis tasks and future experiments.
-     Include any decision points (e.g., "if cost acceptable, proceed to X"). }}
+    "{{ param_name }}": "{{ value }}"
 
 # Optional: settings the pipeline reads. Parameters to leave out of (or
 # put back into) plot titles, on top of the shared and per-stage
 # defaults. Use column names, as in TITLE_LABELS_BY_COLUMN_NAME.
 # plotting:
 #   title:
-#     exclude: [{{ param_name }}]
-#     include: [{{ param_name }}]
+#     exclude: ["{{ param_name }}"]
+#     include: ["{{ param_name }}"]

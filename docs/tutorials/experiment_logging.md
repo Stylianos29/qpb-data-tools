@@ -22,19 +22,55 @@ data_files/raw/
 
 ## Quick Start
 
+Every time the pipeline (`run_complete_pipeline.sh`) parses a set in
+`data_files/raw/`, it creates the set's YAML file if it is missing or
+empty, and otherwise updates it. The `files`, `resources` and
+`parameters` sections are read from the log files; you fill in
+`purpose` and `method`, which are left as `TODO`. To run it by hand:
+
+```bash
+python core/src/utils/create_set_metadata_file.py \
+   -i data_files/raw/invert/My_Experiment [--update] [--dry_run]
+```
+
+- `--update` rewrites only `files`, `resources` and `parameters` and
+  keeps everything else as written. If one of them holds something the
+  script would not write (a comment, or an entry of your own), the file
+  is left unchanged and the diff shown; `--update --force` applies it.
+- `--dry_run` prints the new file, or with `--update` the diff.
+- Without `--update`, a YAML file with content is only overwritten with
+  `--force`.
+- Above 10 values (`--max_listed_values`), a varied value is given as
+  its count and range (count only, for text).
+
+Results and thoughts belong in the set's notebooks, not here.
+
+### Resources: lines the job script must print
+
+`resources` comes from these log lines. qpb prints the process grid and
+threads; the rest must be printed by the job script, e.g.:
+
+```bash
+echo " Cluster: JURECA-DC"
+echo " Partition: ${SLURM_JOB_PARTITION}"
+echo " Number of nodes: ${SLURM_JOB_NUM_NODES}"
+```
+
+A value no log file records is written as `null`.
+
+Or start from the template:
+
 1. **Copy the template**:
    ```bash
    cp docs/experiment_logging/experiment_metadata_template.yaml \
       data_files/raw/invert/My_Experiment.yaml
    ```
 
-2. **Fill in 5 sections** (~5 minutes):
-   - `date` and `status`
+2. **Fill in the sections** (~5 minutes):
+   - `created` and `status`
    - `purpose`: Why are you doing this?
    - `method`: What's your approach? Any special decisions?
    - `parameters`: What did you vary? What stayed fixed?
-   - `result`: What did you find? (use `[TODO]` if not done yet)
-   - `next`: What comes after this?
 
 3. **Done!** You've documented your experiment.
 
@@ -42,7 +78,7 @@ data_files/raw/
 
 ```yaml
 experiment:
-  date: "2024-11-15"
+  created: "2024-11-15"
   status: "completed"
 
 purpose: |
@@ -61,15 +97,6 @@ parameters:
   fixed:
     config: 7200
     NSpinors: 1
-
-result: |
-  Cost looks manageable. Not prohibitive for production.
-  [TODO: Add iteration counts after analysis]
-
-next: |
-  - Analyze logs for detailed costs
-  - Extrapolate to 12 spinors
-  - Report to supervisors
 ```
 
 ## Key Principles
@@ -117,7 +144,7 @@ The template uses `{{ placeholders }}` for programmatic filling:
 import yaml
 
 template = yaml.safe_load(open('template.yaml'))
-template['experiment']['date'] = "2024-11-15"
+template['experiment']['created'] = "2024-11-15"
 template['parameters']['varied']['m'] = [0.02, 1.0, 1.4]
 
 with open('My_Experiment.yaml', 'w') as f:
@@ -160,8 +187,8 @@ print(f"Purpose: {metadata['purpose']}")
    time" is valuable info
 2. **Document failures**: Failed experiments teach lessons
 3. **Link related work**: Mention previous experiments by name
-4. **Update after analysis**: Add findings once you've looked at the
-   data
+4. **Keep results in the notebooks**: findings and next steps go in
+   the set's Jupyter notebooks, next to the plots
 5. **Version control**: Commit these YAML files with your code
 
 ## Full Tutorial

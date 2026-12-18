@@ -8,6 +8,13 @@
 # a single data file set. Intelligently detects data file set type and executes
 # appropriate stages:
 #
+# Set YAML file - Before Stage 1, if it runs:
+#   - Creates data_files/raw/<program>/<set>.yaml from the .txt log files
+#     if it is missing or empty, and otherwise updates the sections read
+#     from them (files, resources, parameters), keeping the rest; a file
+#     whose such sections were edited by hand is left unchanged
+#   - Calls: core/src/utils/create_set_metadata_file.py
+#
 # Stage 1 (Parsing) - ALWAYS:
 #   - Parses .txt log files (required)
 #   - Parses .dat correlator files (if present)
@@ -110,6 +117,9 @@ PLATEAU_EXTRACTION_SCRIPT="${ANALYSIS_WORKFLOWS_DIR}/run_plateau_extraction.sh"
 CRITICAL_MASS_SCRIPT="${ANALYSIS_WORKFLOWS_DIR}/run_critical_mass.sh"
 COST_EXTRAPOLATION_SCRIPT="${ANALYSIS_WORKFLOWS_DIR}/run_cost_extrapolation.sh"
 
+# Python script creating the set's YAML file (before Stage 1)
+SET_YAML_SCRIPT="$(realpath "${SCRIPT_DIR}/../../core/src/utils/create_set_metadata_file.py")"
+
 # Script log filename
 SCRIPT_LOG_FILENAME="${SCRIPT_NAME%.sh}.log"
 
@@ -173,6 +183,12 @@ OPTIONAL ARGUMENTS:
   -h, --help                   Display this help message
 
 PIPELINE BEHAVIOR:
+  Set YAML file (when Stage 1 runs):
+    - Creates <set_directory>.yaml beside a set in data_files/raw/ if it is
+      missing or empty, with the basics read from the log files
+    - Otherwise updates its files, resources and parameters sections,
+      unless they were edited by hand (then only shows the diff)
+
   With correlator files (.dat):
     - Executes Stages 1, 2A, 2B, 2C (if plots), 3.1, 3.2, 3.3, 3.4
     - Complete end-to-end analysis including cost extrapolation
@@ -436,6 +452,31 @@ function validate_prerequisites() {
     
     echo "✓ All prerequisites validated"
     log_info "Prerequisites validation completed successfully"
+    return 0
+}
+
+function create_set_yaml_file() {
+    # Create the set's YAML file (data_files/raw/<program>/<set>.yaml)
+    # from its log files, or update the sections read from them. Only
+    # for sets in data_files/raw/, where the pipeline looks for it.
+    # Never fatal.
+    #
+    # Returns:
+    #   0 - Always
+
+    if [[ "$input_directory" != *"/data_files/raw/"* ]]; then
+        log_info "Set YAML file not created: input not in data_files/raw/"
+        return 0
+    fi
+
+    echo ""
+    echo "=== SET YAML FILE ==="
+    if ! execute_python_script "$SET_YAML_SCRIPT" "create_set_metadata_file" \
+        --set_directory "$input_directory" \
+        --update; then
+        echo "WARNING: Could not create or update the set YAML file (continuing)" >&2
+        log_warning "Set YAML file creation or update failed (non-fatal)"
+    fi
     return 0
 }
 
@@ -1210,6 +1251,11 @@ fi
 # Execute pipeline stages
 pipeline_success=true
 visualization_failures=()  # Track which visualization stages failed
+
+# Set YAML file (before parsing, from the same log files)
+if should_run_stage 1; then
+    create_set_yaml_file
+fi
 
 # Stage 1: Parsing
 if should_run_stage 1; then
