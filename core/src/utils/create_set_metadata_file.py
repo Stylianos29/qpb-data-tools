@@ -9,6 +9,13 @@ Summary:
     (purpose, method) are left as TODO, and the "plotting" section is
     left commented out.
 
+    If the gauge field paths mark the configurations as APE-smeared
+    ("-APE") without stating how many iterations ("_apeN<n>a"), as the
+    MILC ones do, a "gauge_configurations" section is added with
+    "initial_APE_iterations: null  # TODO", for the processing stage.
+    --update adds it to an existing YAML file that lacks it, and never
+    changes one that is there, since it is filled in by hand.
+
     The file goes beside the set's directory, with the same name:
 
         data_files/raw/<program>/<set_name>/        (the set)
@@ -67,6 +74,10 @@ import yaml
 
 from library import parsing
 from library.constants.domain import TUNABLE_PARAMETER_NAMES_LIST
+from library.utils.set_metadata import (
+    GAUGE_CONFIGURATIONS_SECTION,
+    INITIAL_APE_ITERATIONS_KEY,
+)
 
 SCRIPT_NAME = os.path.basename(__file__)
 
@@ -290,6 +301,54 @@ def summarize_resources(
 # =============================================================================
 
 
+def needs_initial_APE_iterations(rows: List[Dict[str, Any]]) -> bool:
+    """
+    Whether some log file's gauge field path marks the configurations as
+    APE-smeared without stating how many iterations, so that only the
+    YAML file can tell.
+    """
+    return any(
+        row.get("Gauge_field_APE_smeared") is True
+        and row.get("Initial_APE_iterations") is None
+        for row in rows
+    )
+
+
+def gauge_configurations_lines() -> List[str]:
+    """The "gauge_configurations" section, to be filled in by hand."""
+    return [
+        "# APE smearing iterations already applied to the gauge",
+        '# configurations: their paths end in "-APE" but do not say how many.',
+        "# Read by the processing stage; while null, APE_iterations is left",
+        "# missing.",
+        f"{GAUGE_CONFIGURATIONS_SECTION}:",
+        f"  {INITIAL_APE_ITERATIONS_KEY}: null  # TODO",
+    ]
+
+
+def add_gauge_configurations_section(text: str, rows: List[Dict[str, Any]]) -> str:
+    """
+    Add the "gauge_configurations" section to a YAML file's text, after
+    "parameters", if the log files need it and the text lacks it.
+    Otherwise return the text unchanged.
+    """
+    lines = text.splitlines()
+    if not needs_initial_APE_iterations(rows) or _section_span(
+        lines, GAUGE_CONFIGURATIONS_SECTION
+    ):
+        return text
+
+    span = _section_span(lines, "parameters")
+    after = span[1] if span is not None else len(lines)
+    insertion = ["", *gauge_configurations_lines()]
+    if after < len(lines) and lines[after].strip():
+        insertion.append("")
+    lines[after:after] = insertion
+
+    ending = "\n" if text.endswith("\n") or not text else ""
+    return "\n".join(lines) + ending
+
+
 def generated_sections(
     rows: List[Dict[str, Any]], file_counts: Counter, max_listed_values: int
 ) -> Dict[str, List[str]]:
@@ -358,6 +417,11 @@ def build_yaml_text(
         GENERATED_COMMENT,
         *sections["parameters"],
         "",
+        *(
+            [*gauge_configurations_lines(), ""]
+            if needs_initial_APE_iterations(rows)
+            else []
+        ),
         "# Optional: settings the pipeline reads. Parameters to leave out of",
         "# (or put back into) plot titles, on top of the shared and per-stage",
         "# defaults. Use column names, as in TITLE_LABELS_BY_COLUMN_NAME.",
@@ -594,6 +658,7 @@ def main(
     # An update of the sections read from the log files
     sections = generated_sections(rows, file_counts, max_listed_values)
     new_text, hand_edited = update_yaml_text(existing_text, sections)
+    new_text = add_gauge_configurations_section(new_text, rows)
     if new_text == existing_text:
         click.echo(f"Set YAML file up to date: {output_file}")
         return

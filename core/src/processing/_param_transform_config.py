@@ -223,6 +223,7 @@ COLUMN_OPERATIONS = {
     # Columns to remove after processing
     "columns_to_remove": [
         "Initial_APE_iterations",  # After adding to APE_iterations
+        "Gauge_field_APE_smeared",  # After resolving Initial_APE_iterations
         "Lattice_geometry",  # After extracting components
         "Rational_order",  # After resolving to specific order names
         # Raw solver parameters (removed after resolution to canonical

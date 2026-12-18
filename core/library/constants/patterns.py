@@ -192,6 +192,20 @@ FILENAME_SCALAR_PATTERNS_DICTIONARY = {
 # files. Listed below are the line identifiers for locating the line
 # containing the parameter value, along with the regex type and the
 # value type
+
+# The gauge field line names the configuration file format: "raw_32" for
+# the Nf0 ensembles, e.g.
+#   "Gauge field (raw_32) = /p/Nf0_b6p20_L24T48-APE/conf_Nf0_b6p20_L24T48_apeN1a0p72.0007200"
+# and "ildg" for the MILC ensembles, e.g.
+#   "Gauge field (ildg) = /p/MILC_a09m130_b6p30_L64T96-APE/conf.4336"
+GAUGE_FIELD_LINE_IDENTIFIERS = ("Gauge field (raw_32) = ", "Gauge field (ildg) = ")
+
+# A gauge field path containing "-APE" (e.g. a directory named
+# "...L64T96-APE") holds APE-smeared configurations, whether or not it
+# also states how many iterations were applied ("_apeN<n>a"). Its match
+# sets the Gauge_field_APE_smeared parameter.
+GAUGE_FIELD_APE_SMEARED_PATTERN = r"-APE\b"
+
 FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
     # =========================================================================
     # GENERAL PARAMETERS (common to all overlap operator methods)
@@ -221,25 +235,22 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
         "regex_pattern": r"(\d+)",
         "type": int,
     },
-    # The gauge field line names the configuration file format: "raw_32"
-    # for the Nf0 ensembles, e.g.
-    #   "Gauge field (raw_32) = /p/conf_Nf0_b6p20_L24T48_apeN1a0p72.0007200"
-    # and "ildg" for the MILC ensembles, e.g.
-    #   "Gauge field (ildg) = /p/.../MILC_a09m130_b6p30_L64T96-APE/conf.4336"
+    # Read from the gauge field line (see GAUGE_FIELD_LINE_IDENTIFIERS).
     # MILC paths carry no "_apeN<n>a" token, so Initial_APE_iterations is
-    # not found for them.
+    # not found for them: the processing stage then takes it from the
+    # set's YAML file (see GAUGE_FIELD_APE_SMEARED_PATTERN).
     "Configuration_label": {
-        "line_identifier": ("Gauge field (raw_32) = ", "Gauge field (ildg) = "),
+        "line_identifier": GAUGE_FIELD_LINE_IDENTIFIERS,
         "regex_pattern": r"\.(\d+)$",
         "type": str,
     },
     "QCD_beta_value": {
-        "line_identifier": ("Gauge field (raw_32) = ", "Gauge field (ildg) = "),
+        "line_identifier": GAUGE_FIELD_LINE_IDENTIFIERS,
         "regex_pattern": (r"Nf0_b(.*?)_L", r"_b(\d+p\d+)_L"),
         "type": float,
     },
     "Initial_APE_iterations": {
-        "line_identifier": ("Gauge field (raw_32) = ", "Gauge field (ildg) = "),
+        "line_identifier": GAUGE_FIELD_LINE_IDENTIFIERS,
         "regex_pattern": r"_apeN(\d+)a",
         "type": int,
     },

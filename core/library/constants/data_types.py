@@ -9,7 +9,9 @@ import ast
 # automatically.
 DTYPE_MAPPING = {
     "Configuration_label": str,
-    "APE_iterations": int,
+    # Nullable: missing when the initial APE iterations of APE-smeared
+    # configurations are not known (see the processing stage)
+    "APE_iterations": "Int64",
     "Number_of_spinors": int,
     "Number_of_vectors": int,
     "MSCG_max_iterations": int,
@@ -102,6 +104,7 @@ PARAMETERS_WITH_EXPONENTIAL_FORMAT = [
 ]
 
 PARAMETERS_OF_INTEGER_VALUE = [
+    "APE_iterations",
     "KL_diagonal_order",
     "Zolotarev_order",
     "Neuberger_order",

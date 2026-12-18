@@ -136,6 +136,26 @@ ones are reported as warnings. The visualization scripts find
 `data_files/raw/<program>/<set>.yaml` from the path of the processed
 file they read, or take another file with `--set_metadata_file`.
 
+## Gauge Configuration Settings
+
+`APE_iterations` counts every APE smearing iteration: those applied by
+the run itself (`APE iterations =` in the log file) plus those already
+applied to the gauge configurations. The latter are read from the gauge
+field path when it states them (`_apeN1a0p72` in the Nf0 paths). Some
+paths only mark the configurations as smeared: the MILC ones end in
+`-APE` without a count. For those, state it in the set's YAML file:
+
+```yaml
+gauge_configurations:
+  initial_APE_iterations: 1
+```
+
+`create_set_metadata_file.py` adds this section, with `null  # TODO`,
+when the log files need it. While it is `null` (or missing), the
+processing stage leaves `APE_iterations` missing for those runs and
+prints a warning. A count stated in the gauge field path takes
+precedence over the YAML value; a conflict between them is reported.
+
 ## Automation
 
 The template uses `{{ placeholders }}` for programmatic filling:

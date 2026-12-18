@@ -279,3 +279,71 @@ class TestUpdate:
         yaml_path.write_text('experiment:\n  name: "MySet"')
         run("-i", set_directory, "--update")
         assert not yaml_path.read_text().endswith("\n")
+
+
+# Rows of log files whose gauge field paths are marked "-APE" without a
+# count (as MILC ones), or with one (as Nf0 ones)
+MILC_ROWS = [dict(row, Gauge_field_APE_smeared=True) for row in ROWS]
+NF0_ROWS = [
+    dict(row, Gauge_field_APE_smeared=True, Initial_APE_iterations=1) for row in ROWS
+]
+
+
+class TestGaugeConfigurationsSection:
+    @pytest.fixture
+    def milc_set(self, set_directory, monkeypatch):
+        monkeypatch.setattr(
+            csm, "parse_log_files", lambda _: [dict(r) for r in MILC_ROWS]
+        )
+        return set_directory
+
+    def test_needed_only_for_smeared_paths_without_count(self):
+        assert csm.needs_initial_APE_iterations(MILC_ROWS)
+        assert not csm.needs_initial_APE_iterations(NF0_ROWS)
+        assert not csm.needs_initial_APE_iterations(ROWS)
+
+    def test_new_file_gets_placeholder(self, milc_set):
+        assert run("-i", milc_set).exit_code == 0
+        text = (milc_set.parent / "MySet.yaml").read_text()
+        assert "  initial_APE_iterations: null  # TODO\n" in text
+        content = yaml.safe_load(text)
+        assert content["gauge_configurations"] == {"initial_APE_iterations": None}
+        keys = list(content)
+        assert keys.index("parameters") < keys.index("gauge_configurations")
+
+    def test_new_file_without_need_has_no_section(self, set_directory):
+        assert run("-i", set_directory).exit_code == 0
+        text = (set_directory.parent / "MySet.yaml").read_text()
+        assert "gauge_configurations" not in text
+
+    def test_update_adds_missing_section_after_parameters(self, milc_set):
+        yaml_path = milc_set.parent / "MySet.yaml"
+        yaml_path.write_text(
+            'experiment:\n  name: "MySet"\n\nparameters:\n  fixed: {}\n\n'
+            "# plotting:\n#   title:\n"
+        )
+        result = run("-i", milc_set, "--update")
+        assert result.exit_code == 0, result.output
+        text = yaml_path.read_text()
+        content = yaml.safe_load(text)
+        assert content["gauge_configurations"] == {"initial_APE_iterations": None}
+        assert text.index("gauge_configurations:") < text.index("# plotting:")
+        assert text.endswith("# plotting:\n#   title:\n")
+
+    def test_update_keeps_filled_in_section(self, milc_set):
+        yaml_path = self._created(milc_set)
+        text = yaml_path.read_text().replace("null  # TODO", "1")
+        yaml_path.write_text(text)
+        result = run("-i", milc_set, "--update")
+        assert result.exit_code == 0 and "up to date" in result.output
+        assert yaml_path.read_text() == text
+
+    def test_update_is_idempotent(self, milc_set):
+        yaml_path = self._created(milc_set)
+        text = yaml_path.read_text()
+        assert "up to date" in run("-i", milc_set, "--update").output
+        assert yaml_path.read_text() == text
+
+    def _created(self, set_directory):
+        assert run("-i", set_directory).exit_code == 0
+        return set_directory.parent / "MySet.yaml"

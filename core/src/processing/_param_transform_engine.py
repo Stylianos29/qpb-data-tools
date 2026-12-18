@@ -13,6 +13,7 @@ from typing import cast
 import numpy as np
 import pandas as pd
 
+from library.utils.set_metadata import GaugeConfigurationSettings, log_warnings
 from src.processing._param_transform_config import (
     PROGRAM_TYPES_WITHOUT_VECTORS,
     EIGENVALUE_ESTIMATION_PROGRAM_TYPES,
@@ -49,17 +50,30 @@ class ParameterTransformationEngine:
     Generic solver parameters into canonical CG/MSCG names.
     """
 
-    def __init__(self, dataframe: pd.DataFrame, logger=None):
+    def __init__(
+        self,
+        dataframe: pd.DataFrame,
+        logger=None,
+        gauge_configuration_settings: Optional[GaugeConfigurationSettings] = None,
+    ):
         """
         Initialize the transformation engine.
 
         Args:
             dataframe: The DataFrame containing single-valued parameters
             logger: Optional logger instance
+            gauge_configuration_settings: What the set's YAML file
+                states about its gauge configurations (see
+                library.utils.set_metadata); None if nothing
         """
         self.dataframe = dataframe.copy()
         self.original_dataframe = dataframe.copy()
         self.logger = logger if logger is not None else logging.getLogger(__name__)
+        self.gauge_configuration_settings = (
+            gauge_configuration_settings
+            if gauge_configuration_settings is not None
+            else GaugeConfigurationSettings()
+        )
 
     def apply_all_transformations(self) -> pd.DataFrame:
         """
@@ -85,11 +99,93 @@ class ParameterTransformationEngine:
         self._apply_extraction_rules()
         self._resolve_rational_order()
         self._resolve_solver_parameters()
+        self._resolve_initial_APE_iterations()
         self._apply_column_operations()
         self._apply_math_transformations()
 
         self.logger.info("Parameter transformation pipeline completed")
         return self.dataframe.copy()
+
+    def _resolve_initial_APE_iterations(self) -> None:
+        """
+        Settle the number of APE smearing iterations already applied to
+        each run's gauge configurations (Initial_APE_iterations), which
+        the column additions then add to the run's own APE_iterations.
+
+        In order of precedence:
+            1. The count stated in the gauge field path ("_apeN<n>a").
+               If the set's YAML file states another, the path's count
+               is kept, with a warning.
+            2. The count stated in the set's YAML file
+               ("gauge_configurations: initial_APE_iterations").
+            3. 0, if the path is not marked as APE-smeared ("-APE",
+               parsed into Gauge_field_APE_smeared).
+            4. Otherwise unknown: left missing, so that APE_iterations
+               is missing too rather than silently too small, with a
+               warning saying where to state it.
+        """
+        if "APE_iterations" not in self.dataframe.columns:
+            return
+
+        index = self.dataframe.index
+        from_path = pd.to_numeric(
+            self.dataframe.get(
+                "Initial_APE_iterations", pd.Series(np.nan, index=index)
+            ),
+            errors="coerce",
+        )
+        # Read back from CSV, the marker may be a bool, a string or NaN
+        smeared = (
+            self.dataframe.get("Gauge_field_APE_smeared", pd.Series(False, index=index))
+            .astype(str)
+            .str.lower()
+            .eq("true")
+        )
+        settings = self.gauge_configuration_settings
+        from_yaml = settings.initial_APE_iterations
+        yaml_description = (
+            str(settings.source)
+            if settings.source is not None
+            else "the set's YAML file, data_files/raw/<program>/<set_name>.yaml"
+        )
+
+        stated_in_path = from_path.notna()
+        resolved = from_path.copy()
+        warnings = []
+
+        if from_yaml is not None:
+            conflicting = stated_in_path & (from_path != from_yaml)
+            if conflicting.any():
+                path_values = sorted(set(from_path[conflicting].astype(int)))
+                warnings.append(
+                    f"{int(conflicting.sum())} run(s) state {path_values} initial "
+                    f"APE iteration(s) in their gauge field path, but "
+                    f"{yaml_description} states {from_yaml}: the gauge field "
+                    "path values are kept"
+                )
+            resolved[~stated_in_path] = from_yaml
+        else:
+            resolved[~stated_in_path & ~smeared] = 0
+            unknown = ~stated_in_path & smeared
+            if unknown.any():
+                warnings.append(
+                    f"{int(unknown.sum())} of {len(index)} run(s) have APE-smeared "
+                    'gauge configurations ("-APE" in the gauge field path) but '
+                    "their number of initial APE iterations is not known: "
+                    "APE_iterations is left missing for them. State it as "
+                    "'gauge_configurations: initial_APE_iterations: <n>' in "
+                    f"{yaml_description}."
+                )
+
+        self.dataframe["Initial_APE_iterations"] = resolved
+        self.logger.info(
+            "Resolved Initial_APE_iterations: "
+            f"{int(stated_in_path.sum())} from the gauge field path, "
+            f"{int((~stated_in_path & resolved.notna()).sum())} from the YAML "
+            "file or as unsmeared (0), "
+            f"{int(resolved.isna().sum())} unknown"
+        )
+        log_warnings(self.logger, warnings)
 
     def _resolve_rational_order(self) -> None:
         """
@@ -365,9 +461,10 @@ class ParameterTransformationEngine:
             ]
 
             if len(existing_sources) > 1:
-                # Sum the columns
+                # Sum the columns. A row missing any of them gives a
+                # missing sum rather than one that ignores it.
                 self.dataframe[result_column] = self.dataframe[existing_sources].sum(
-                    axis=1
+                    axis=1, min_count=len(existing_sources)
                 )
                 self.logger.info(f"Added columns {existing_sources} → {result_column}")
             elif len(existing_sources) == 1:

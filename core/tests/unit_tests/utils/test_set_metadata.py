@@ -1,4 +1,5 @@
-"""Tests for reading plot title overrides from a set's YAML file."""
+"""Tests for reading per-set settings (plot title overrides, gauge
+configuration settings) from a set's YAML file."""
 
 from pathlib import Path
 
@@ -6,8 +7,10 @@ import pytest
 
 from library.utils import set_metadata
 from library.utils.set_metadata import (
+    GaugeConfigurationSettings,
     TitleOverrides,
     find_set_metadata_file,
+    load_gauge_configuration_settings,
     load_title_overrides,
 )
 
@@ -126,3 +129,78 @@ class TestLoadTitleOverrides:
         write(data_tree["yaml"], text)
         with pytest.raises(ValueError):
             load_title_overrides(data_tree["data_file"])
+
+
+class TestLoadGaugeConfigurationSettings:
+    def test_no_yaml_means_nothing_stated(self, data_tree):
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings == GaugeConfigurationSettings()
+
+    def test_yaml_without_section(self, data_tree):
+        write(data_tree["yaml"], 'experiment:\n  name: "MySet"\n')
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings.initial_APE_iterations is None
+        assert settings.source == data_tree["yaml"]
+
+    def test_initial_APE_iterations(self, data_tree):
+        write(data_tree["yaml"], "gauge_configurations:\n  initial_APE_iterations: 1\n")
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings.initial_APE_iterations == 1
+        assert not settings.warnings
+
+    def test_zero_is_a_value(self, data_tree):
+        write(data_tree["yaml"], "gauge_configurations:\n  initial_APE_iterations: 0\n")
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings.initial_APE_iterations == 0
+
+    def test_null_placeholder_means_not_stated(self, data_tree):
+        write(
+            data_tree["yaml"],
+            "gauge_configurations:\n  initial_APE_iterations: null  # TODO\n",
+        )
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings.initial_APE_iterations is None
+
+    def test_explicit_file(self, tmp_path):
+        yaml_path = write(
+            tmp_path / "other.yaml", "gauge_configurations:\n  initial_APE_iterations: 2\n"
+        )
+        settings = load_gauge_configuration_settings(set_metadata_file=yaml_path)
+        assert settings.initial_APE_iterations == 2
+
+    def test_unknown_key_warns(self, data_tree):
+        write(
+            data_tree["yaml"],
+            "gauge_configurations:\n  initial_APE_iterations: 1\n  smearing: 3\n",
+        )
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings.initial_APE_iterations == 1
+        assert len(settings.warnings) == 1 and "smearing" in settings.warnings[0]
+
+    def test_unparsable_yaml_found_by_convention_warns(self, data_tree):
+        write(data_tree["yaml"], "purpose: [unclosed\n")
+        settings = load_gauge_configuration_settings(data_tree["data_file"])
+        assert settings.initial_APE_iterations is None
+        assert len(settings.warnings) == 1
+        assert "gauge configuration" in settings.warnings[0]
+
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "gauge_configurations: 1\n",
+            "gauge_configurations:\n  initial_APE_iterations: -1\n",
+            "gauge_configurations:\n  initial_APE_iterations: 1.5\n",
+            "gauge_configurations:\n  initial_APE_iterations: true\n",
+            "gauge_configurations:\n  initial_APE_iterations: TODO\n",
+        ],
+    )
+    def test_malformed_section_is_an_error(self, data_tree, text):
+        write(data_tree["yaml"], text)
+        with pytest.raises(ValueError, match="gauge_configurations"):
+            load_gauge_configuration_settings(data_tree["data_file"])
+
+    def test_title_overrides_ignore_the_section(self, data_tree):
+        write(data_tree["yaml"], "gauge_configurations:\n  initial_APE_iterations: 1\n")
+        overrides = load_title_overrides(data_tree["data_file"])
+        assert not overrides.exclude and not overrides.include
+        assert not overrides.warnings

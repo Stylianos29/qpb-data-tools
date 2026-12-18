@@ -7,6 +7,7 @@ import pandas as pd
 # Import library components
 from library.data import DataFrameAnalyzer, HDF5Analyzer, load_csv
 
+from library.utils.set_metadata import load_gauge_configuration_settings
 from src.parsing._shared_parsing import _coerce_integer_columns
 
 # Import parameter transformation components
@@ -180,8 +181,17 @@ class QPBParameterProcessor:
                 "DataFrame is None before single-valued parameter processing"
             )
 
+        # What the set's YAML file states about the gauge configurations,
+        # for what their log files do not (see library.utils.set_metadata)
+        gauge_configuration_settings = load_gauge_configuration_settings(
+            data_file_path=self.single_valued_csv_path
+        )
+        gauge_configuration_settings.log(self.logger)
+
         transformation_engine = ParameterTransformationEngine(
-            self.dataframe, logger=self.logger
+            self.dataframe,
+            logger=self.logger,
+            gauge_configuration_settings=gauge_configuration_settings,
         )
         self.dataframe = transformation_engine.apply_all_transformations()
 

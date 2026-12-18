@@ -266,3 +266,41 @@ class TestGaugeFieldLine:
         result = self._extract(line)
         assert result["Configuration_label"] == "4300"
         assert "QCD_beta_value" not in result
+
+
+class TestGaugeFieldAPESmeared:
+    """
+    Gauge_field_APE_smeared tells whether the gauge field path marks the
+    configurations as APE-smeared ("-APE"), whether or not it also
+    states how many iterations.
+    """
+
+    def _extract(self, gauge_field_line=None, logger=None):
+        lines = _log_header() + ([gauge_field_line] if gauge_field_line else [])
+        return extract_scalar_parameters_from_file_contents(lines, logger)
+
+    def test_raw_32_smeared_directory(self):
+        line = (
+            " Gauge field (raw_32) = /p/Nf0_b6p20_L24T48-APE/"
+            "conf_Nf0_b6p20_L24T48_apeN1a0p72.0007200\n"
+        )
+        assert self._extract(line)["Gauge_field_APE_smeared"] is True
+
+    def test_ildg_smeared_directory(self):
+        result = self._extract(TestGaugeFieldLine.ILDG_LINE)
+        assert result["Gauge_field_APE_smeared"] is True
+
+    def test_unmarked_path_is_not_smeared_and_logs_nothing_for_it(self):
+        logger = Mock()
+        line = " Gauge field (ildg) = /p/MILC_a09m130_b6p30_L64T96/conf.4336\n"
+        result = self._extract(line, logger)
+        assert result["Gauge_field_APE_smeared"] is False
+        warned = " ".join(call.args[0] for call in logger.warning.call_args_list)
+        assert "Gauge_field_APE_smeared" not in warned
+
+    def test_only_a_whole_marker_counts(self):
+        line = " Gauge field (ildg) = /p/MILC_a09m130_L64T96-APEX/conf.4336\n"
+        assert self._extract(line)["Gauge_field_APE_smeared"] is False
+
+    def test_no_gauge_field_line(self):
+        assert "Gauge_field_APE_smeared" not in self._extract()

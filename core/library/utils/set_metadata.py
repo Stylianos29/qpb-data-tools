@@ -22,16 +22,25 @@ back into, plot titles:
 Both lists are optional and hold column names, as used in
 TITLE_LABELS_BY_COLUMN_NAME.
 
-The pipeline's visualization scripts read processed files from
-data_files/processed/<program>/<set_name>/, so the YAML file is found
-from the path of any of them. A script can be given another YAML file
-explicitly instead.
+Its optional "gauge_configurations" section states what the qpb log
+files cannot, about the gauge configurations of the set. For now this is
+the number of APE smearing iterations already applied to them, which the
+processing stage uses when the gauge field path does not state it (e.g.
+MILC paths ending in "-APE", with no "_apeN<n>a" token):
+
+    gauge_configurations:
+      initial_APE_iterations: 1     # null: not known yet
+
+The pipeline's processing and visualization scripts read processed
+files from data_files/processed/<program>/<set_name>/, so the YAML file
+is found from the path of any of them. A script can be given another
+YAML file explicitly instead.
 """
 
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import FrozenSet, List, Optional, Tuple, Union
+from typing import Any, FrozenSet, List, Optional, Tuple, Union
 
 import yaml
 
@@ -48,6 +57,25 @@ PathLike = Union[str, Path]
 PLOTTING_SECTION = "plotting"
 TITLE_SECTION = "title"
 TITLE_KEYS = ("exclude", "include")
+GAUGE_CONFIGURATIONS_SECTION = "gauge_configurations"
+INITIAL_APE_ITERATIONS_KEY = "initial_APE_iterations"
+GAUGE_CONFIGURATIONS_KEYS = (INITIAL_APE_ITERATIONS_KEY,)
+
+
+def log_warnings(logger, warnings) -> None:
+    """
+    Log each warning and print it to stderr once, so that it is seen
+    even when logging goes only to a file, or nowhere.
+    """
+    # A logger with no handlers (file and console logging both off)
+    # would have Python print the warning itself, so log it only to
+    # an actual destination and always print it once.
+    inner_logger = getattr(logger, "logger", logger)
+    has_handlers = getattr(inner_logger, "hasHandlers", lambda: True)()
+    for message in warnings:
+        if has_handlers:
+            logger.warning(message)
+        print(f"WARNING: {message}", file=sys.stderr)
 
 
 @dataclass(frozen=True)
@@ -82,15 +110,36 @@ class TitleOverrides:
                 f"Plot title overrides from {self.source}: "
                 f"exclude {sorted(self.exclude)}, include {sorted(self.include)}"
             )
-        # A logger with no handlers (file and console logging both off)
-        # would have Python print the warning itself, so log it only to
-        # an actual destination and always print it once.
-        inner_logger = getattr(logger, "logger", logger)
-        has_handlers = getattr(inner_logger, "hasHandlers", lambda: True)()
-        for message in self.warnings:
-            if has_handlers:
-                logger.warning(message)
-            print(f"WARNING: {message}", file=sys.stderr)
+        log_warnings(logger, self.warnings)
+
+
+@dataclass(frozen=True)
+class GaugeConfigurationSettings:
+    """
+    What a set's YAML file states about its gauge configurations.
+
+    Attributes:
+        initial_APE_iterations: APE smearing iterations already applied
+            to the configurations, or None if not stated.
+        source: The YAML file they came from, or None if none was used.
+        warnings: Problems worth telling the user about, that did not
+            stop the YAML file from being used.
+    """
+
+    initial_APE_iterations: Optional[int] = None
+    source: Optional[Path] = None
+    warnings: Tuple[str, ...] = ()
+
+    def log(self, logger) -> None:
+        """Log where the settings came from, and any warnings."""
+        if self.source is None:
+            logger.info("No set YAML file found: no gauge configuration settings")
+        else:
+            logger.info(
+                f"Gauge configuration settings from {self.source}: "
+                f"{INITIAL_APE_ITERATIONS_KEY} = {self.initial_APE_iterations}"
+            )
+        log_warnings(logger, self.warnings)
 
 
 def find_set_metadata_file(data_file_path: PathLike) -> Optional[Path]:
@@ -148,24 +197,12 @@ def load_title_overrides(
         ValueError: If the "plotting: title:" section is malformed, or
             an explicitly given YAML file cannot be read.
     """
-    if set_metadata_file is not None:
-        yaml_path = Path(set_metadata_file)
-        explicit = True
-    elif data_file_path is not None:
-        yaml_path = find_set_metadata_file(data_file_path)
-        explicit = False
-    else:
-        yaml_path = None
-
+    yaml_path, content, error = _read_set_metadata_file(
+        data_file_path, set_metadata_file
+    )
     if yaml_path is None:
         return TitleOverrides()
-
-    try:
-        with open(yaml_path) as file:
-            content = yaml.safe_load(file)
-    except (OSError, yaml.YAMLError) as error:
-        if explicit:
-            raise ValueError(f"Cannot read set YAML file {yaml_path}: {error}")
+    if error is not None:
         return TitleOverrides(
             warnings=(
                 f"Set YAML file {yaml_path} could not be read, so no plot "
@@ -212,6 +249,118 @@ def load_title_overrides(
         source=yaml_path,
         warnings=tuple(warnings),
     )
+
+
+def load_gauge_configuration_settings(
+    data_file_path: Optional[PathLike] = None,
+    set_metadata_file: Optional[PathLike] = None,
+) -> GaugeConfigurationSettings:
+    """
+    Read the "gauge_configurations" section of a data files set's YAML
+    file.
+
+    The YAML file is found as in load_title_overrides, and a missing
+    file or section means nothing is stated. A null value (e.g. the
+    placeholder create_set_metadata_file.py writes) means the same.
+
+    Args:
+        data_file_path: A processed data file of the set.
+        set_metadata_file: A YAML file to use instead of looking it up.
+
+    Returns:
+        The GaugeConfigurationSettings stated in the YAML file.
+
+    Raises:
+        ValueError: If the "gauge_configurations" section is malformed,
+            or an explicitly given YAML file cannot be read.
+    """
+    yaml_path, content, error = _read_set_metadata_file(
+        data_file_path, set_metadata_file
+    )
+    if yaml_path is None:
+        return GaugeConfigurationSettings()
+    if error is not None:
+        return GaugeConfigurationSettings(
+            warnings=(
+                f"Set YAML file {yaml_path} could not be read, so no gauge "
+                f"configuration settings were applied: {error}",
+            )
+        )
+
+    section = (
+        content.get(GAUGE_CONFIGURATIONS_SECTION) if isinstance(content, dict) else None
+    )
+    if section is None:
+        return GaugeConfigurationSettings(source=yaml_path)
+    if not isinstance(section, dict):
+        raise ValueError(
+            f"{yaml_path}: '{GAUGE_CONFIGURATIONS_SECTION}' must be a mapping"
+        )
+
+    warnings: List[str] = []
+    unknown_keys = sorted(set(section) - set(GAUGE_CONFIGURATIONS_KEYS))
+    if unknown_keys:
+        warnings.append(
+            f"{yaml_path}: ignored unknown key(s) {unknown_keys} under "
+            f"'{GAUGE_CONFIGURATIONS_SECTION}:'; expected "
+            f"{list(GAUGE_CONFIGURATIONS_KEYS)}"
+        )
+
+    initial_APE_iterations = section.get(INITIAL_APE_ITERATIONS_KEY)
+    if initial_APE_iterations is not None and (
+        isinstance(initial_APE_iterations, bool)
+        or not isinstance(initial_APE_iterations, int)
+        or initial_APE_iterations < 0
+    ):
+        raise ValueError(
+            f"{yaml_path}: '{GAUGE_CONFIGURATIONS_SECTION}: "
+            f"{INITIAL_APE_ITERATIONS_KEY}' must be a non-negative integer "
+            f"(or null if not known), not {initial_APE_iterations!r}"
+        )
+
+    return GaugeConfigurationSettings(
+        initial_APE_iterations=initial_APE_iterations,
+        source=yaml_path,
+        warnings=tuple(warnings),
+    )
+
+
+def _read_set_metadata_file(
+    data_file_path: Optional[PathLike],
+    set_metadata_file: Optional[PathLike],
+) -> Tuple[Optional[Path], Any, Optional[Exception]]:
+    """
+    Find and parse a set's YAML file: set_metadata_file if given,
+    otherwise the one found from data_file_path.
+
+    Returns:
+        (yaml_path, content, error): yaml_path is None if there is no
+        YAML file; error is set if one found by convention could not be
+        read or parsed (content is then None).
+
+    Raises:
+        ValueError: If an explicitly given YAML file cannot be read or
+            parsed.
+    """
+    if set_metadata_file is not None:
+        yaml_path = Path(set_metadata_file)
+        explicit = True
+    elif data_file_path is not None:
+        yaml_path = find_set_metadata_file(data_file_path)
+        explicit = False
+    else:
+        yaml_path = None
+
+    if yaml_path is None:
+        return None, None, None
+
+    try:
+        with open(yaml_path) as file:
+            return yaml_path, yaml.safe_load(file), None
+    except (OSError, yaml.YAMLError) as error:
+        if explicit:
+            raise ValueError(f"Cannot read set YAML file {yaml_path}: {error}")
+        return yaml_path, None, error
 
 
 def _title_section(content, yaml_path: Path) -> dict:

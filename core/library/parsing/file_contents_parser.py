@@ -47,6 +47,33 @@ def _extract_main_program_type(file_contents_list: List[str]) -> Optional[str]:
     return None
 
 
+def _extract_gauge_field_APE_smeared(file_contents_list: List[str]) -> Optional[bool]:
+    """
+    Tell whether the gauge field path marks the configurations as
+    APE-smeared (see constants.GAUGE_FIELD_APE_SMEARED_PATTERN).
+
+    A path without the marker is the ordinary case, not a failed match,
+    so unlike the regular patterns nothing is logged for it.
+
+    Args:
+        file_contents_list: List of lines read from the file
+
+    Returns:
+        True or False if a gauge field line is found, None otherwise
+
+    Example:
+        >>> lines = ["Gauge field (ildg) = /p/MILC_a09m130_L64T96-APE/conf.4336"]
+        >>> _extract_gauge_field_APE_smeared(lines)
+        True
+    """
+    for line_identifier in constants.GAUGE_FIELD_LINE_IDENTIFIERS:
+        matched_line = _find_line_with_identifier(file_contents_list, line_identifier)
+        if matched_line:
+            path = matched_line.split(line_identifier, 1)[1]
+            return bool(re.search(constants.GAUGE_FIELD_APE_SMEARED_PATTERN, path))
+    return None
+
+
 def _find_line_with_identifier(
     file_contents_list: List[str],
     line_identifier: str,
@@ -246,6 +273,11 @@ def extract_scalar_parameters_from_file_contents(
     main_program_type = _extract_main_program_type(file_contents_list)
     if main_program_type:
         extracted_values["Main_program_type"] = main_program_type
+
+    # Whether the configurations are APE-smeared (special case)
+    gauge_field_APE_smeared = _extract_gauge_field_APE_smeared(file_contents_list)
+    if gauge_field_APE_smeared is not None:
+        extracted_values["Gauge_field_APE_smeared"] = gauge_field_APE_smeared
 
     # Extract regular parameters
     for (

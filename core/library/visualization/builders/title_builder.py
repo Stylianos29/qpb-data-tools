@@ -410,8 +410,11 @@ class PlotTitleBuilder:
         from library.constants.data_types import PARAMETERS_OF_INTEGER_VALUE
 
         if isinstance(value, (int, float)):
-            # Check if parameter is defined as integer type
-            if param_name in PARAMETERS_OF_INTEGER_VALUE or isinstance(value, int):
+            # Check if parameter is defined as integer type. A missing
+            # value (NaN) has no integer form, so it is formatted as is.
+            if (
+                param_name in PARAMETERS_OF_INTEGER_VALUE or isinstance(value, int)
+            ) and math.isfinite(value):
                 return str(int(value))
 
             # Float formatting
