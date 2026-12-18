@@ -210,3 +210,59 @@ class TestKernelEigenvalueEstimation:
         result = extract_scalar_parameters_from_file_contents(lines)
         assert result["Minimum_eigenvalue_squared"] == 0.0006370752582640
         assert result["Maximum_eigenvalue_squared"] == 1.6264183259966287
+
+
+# ==============================================================================
+# TESTS: GAUGE FIELD LINE ("raw_32" AND "ildg" FORMATS)
+# ==============================================================================
+
+
+class TestGaugeFieldLine:
+    """
+    Configuration_label, QCD_beta_value and Initial_APE_iterations are read
+    from the "Gauge field (<format>) = <path>" line, written as "raw_32"
+    for the Nf0 ensembles and "ildg" for the MILC ensembles.
+    """
+
+    RAW_32_LINE = (
+        " Gauge field (raw_32) = /p/conf_Nf0_b6p20_L24T48_apeN1a0p72.0007200\n"
+    )
+    ILDG_LINE = (
+        " Gauge field (ildg) = /p/project1/cslnpp/gregoriou1/"
+        "MILC_a09m130_b6p30_L64T96-APE/conf.4336\n"
+    )
+
+    def _extract(self, gauge_field_line, logger=None):
+        lines = _log_header() + [gauge_field_line]
+        return extract_scalar_parameters_from_file_contents(lines, logger)
+
+    def test_raw_32(self):
+        result = self._extract(self.RAW_32_LINE)
+        assert result["Configuration_label"] == "0007200"
+        assert result["QCD_beta_value"] == 6.20
+        assert result["Initial_APE_iterations"] == 1
+        assert result["APE_iterations"] == 0
+
+    def test_ildg(self):
+        result = self._extract(self.ILDG_LINE)
+        assert result["Configuration_label"] == "4336"
+        assert result["QCD_beta_value"] == 6.30
+        assert result["APE_iterations"] == 0
+
+    def test_ildg_path_has_no_initial_ape_iterations(self):
+        """MILC paths do not encode the number of initial APE iterations."""
+        logger = Mock()
+        result = self._extract(self.ILDG_LINE, logger)
+        assert "Initial_APE_iterations" not in result
+        # The unmatched regex is reported, and nothing else is
+        assert logger.warning.call_count == 1
+        assert "Initial_APE_iterations" in logger.warning.call_args[0][0]
+
+    def test_ildg_path_without_beta(self):
+        line = (
+            " Gauge field (ildg) = /p/project1/cslnpp/gregoriou1/"
+            "MILC_a09m130_L64T96-APE/conf.4300\n"
+        )
+        result = self._extract(line)
+        assert result["Configuration_label"] == "4300"
+        assert "QCD_beta_value" not in result
