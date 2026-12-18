@@ -34,3 +34,11 @@ result: |
 next: |
   {{ List immediate analysis tasks and future experiments.
      Include any decision points (e.g., "if cost acceptable, proceed to X"). }}
+
+# Optional: settings the pipeline reads. Parameters to leave out of (or
+# put back into) plot titles, on top of the shared and per-stage
+# defaults. Use column names, as in TITLE_LABELS_BY_COLUMN_NAME.
+# plotting:
+#   title:
+#     exclude: [{{ param_name }}]
+#     include: [{{ param_name }}]

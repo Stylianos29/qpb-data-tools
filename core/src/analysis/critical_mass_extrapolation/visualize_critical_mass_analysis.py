@@ -45,6 +45,7 @@ Input Requirements:
 """
 
 from pathlib import Path
+from typing import Optional
 import shutil
 
 import click
@@ -56,6 +57,7 @@ from library.validation.click_validators import (
     validate_log_filename,
 )
 from library.utils.logging_utilities import create_script_logger
+from library.utils.set_metadata import load_title_overrides
 from library.visualization.builders.title_builder import PlotTitleBuilder
 from library.visualization.managers.file_manager import PlotFileManager
 from library.constants.labels import TITLE_LABELS_BY_COLUMN_NAME
@@ -81,6 +83,7 @@ def process_critical_mass_visualization(
     analysis_type: str,
     clear_existing_plots: bool,
     logger,
+    set_metadata_file: Optional[str] = None,
 ) -> int:
     """
     Process critical mass data and create comprehensive visualization
@@ -102,6 +105,8 @@ def process_critical_mass_visualization(
           creation
         - logger: Logger instance from custom logging system for
           progress tracking
+        - set_metadata_file: Set YAML file with plot title overrides;
+          by default found from the plateau CSV's path
 
     Returns:
         Number of plots successfully created
@@ -160,7 +165,13 @@ def process_critical_mass_visualization(
     logger.info("SETTING UP VISUALIZATION INFRASTRUCTURE")
     logger.info("=" * 80)
 
-    title_builder = PlotTitleBuilder(TITLE_LABELS_BY_COLUMN_NAME)
+    title_overrides = load_title_overrides(plateau_csv_path, set_metadata_file)
+    title_overrides.log(logger)
+    title_builder = PlotTitleBuilder(
+        TITLE_LABELS_BY_COLUMN_NAME,
+        excluded_parameters=title_overrides.exclude,
+        included_parameters=title_overrides.include,
+    )
 
     file_manager = PlotFileManager(base_directory=str(plots_directory))
 
@@ -301,6 +312,17 @@ def process_critical_mass_visualization(
 @click.option(
     "-log", "--log_filename", callback=validate_log_filename, help="Log filename"
 )
+@click.option(
+    "-set_yaml",
+    "--set_metadata_file",
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help=(
+        "Set YAML file whose 'plotting: title:' section adjusts the plot "
+        "title exclusions. Default: data_files/raw/<program>/<set>.yaml, "
+        "found from the plateau CSV's path."
+    ),
+)
 def main(
     results_csv,
     plateau_csv,
@@ -310,6 +332,7 @@ def main(
     enable_logging,
     log_directory,
     log_filename,
+    set_metadata_file,
 ):
     """Create critical mass extrapolation visualization plots."""
 
@@ -343,6 +366,7 @@ def main(
             analysis_type,
             clear_existing,
             logger,
+            set_metadata_file,
         )
 
         click.echo(f"✓ Created {plots_created} critical mass extrapolation plots")

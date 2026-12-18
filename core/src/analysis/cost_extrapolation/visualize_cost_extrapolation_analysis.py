@@ -48,6 +48,7 @@ Input Requirements:
 """
 
 from pathlib import Path
+from typing import Optional
 import shutil
 
 import click
@@ -58,6 +59,7 @@ from library.validation.click_validators import (
     validate_log_filename,
 )
 from library.utils.logging_utilities import create_script_logger
+from library.utils.set_metadata import load_title_overrides
 from library.visualization.builders.title_builder import PlotTitleBuilder
 from library.visualization.managers.file_manager import PlotFileManager
 from library.constants.labels import TITLE_LABELS_BY_COLUMN_NAME
@@ -84,6 +86,7 @@ def process_cost_extrapolation_visualization(
     analysis_type: str,
     clear_existing_plots: bool,
     logger,
+    set_metadata_file: Optional[str] = None,
 ) -> int:
     """
     Process cost extrapolation data and create visualization plots.
@@ -102,6 +105,8 @@ def process_cost_extrapolation_visualization(
         - analysis_type: "pcac" or "pion"
         - clear_existing_plots: Whether to clear existing plots
         - logger: Logger instance
+        - set_metadata_file: Set YAML file with plot title overrides;
+          by default found from the mass CSV's path
 
     Returns:
         Number of plot pairs successfully created
@@ -112,7 +117,13 @@ def process_cost_extrapolation_visualization(
     cost_df = load_and_validate_cost_data(cost_csv_path, logger)
 
     # Set up visualization infrastructure
-    title_builder = PlotTitleBuilder(TITLE_LABELS_BY_COLUMN_NAME)
+    title_overrides = load_title_overrides(mass_csv_path, set_metadata_file)
+    title_overrides.log(logger)
+    title_builder = PlotTitleBuilder(
+        TITLE_LABELS_BY_COLUMN_NAME,
+        excluded_parameters=title_overrides.exclude,
+        included_parameters=title_overrides.include,
+    )
     file_manager = PlotFileManager(base_directory=str(plots_directory))
 
     # Get hierarchical directory structure
@@ -249,6 +260,17 @@ def process_cost_extrapolation_visualization(
     callback=validate_log_filename,
     help="Custom log filename",
 )
+@click.option(
+    "-set_yaml",
+    "--set_metadata_file",
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help=(
+        "Set YAML file whose 'plotting: title:' section adjusts the plot "
+        "title exclusions. Default: data_files/raw/<program>/<set>.yaml, "
+        "found from the mass CSV's path."
+    ),
+)
 def main(
     results_csv,
     mass_csv,
@@ -259,6 +281,7 @@ def main(
     enable_logging,
     log_directory,
     log_filename,
+    set_metadata_file,
 ):
     """Create cost extrapolation visualization plots."""
 
@@ -304,6 +327,7 @@ def main(
             analysis_type=analysis_type.lower(),
             clear_existing_plots=clear_existing,
             logger=logger,
+            set_metadata_file=set_metadata_file,
         )
 
         if plots_created == 0:

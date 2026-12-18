@@ -37,6 +37,7 @@ from library.constants.labels import TITLE_LABELS_BY_COLUMN_NAME
 from library.visualization.managers.file_manager import PlotFileManager
 from library.visualization.builders.title_builder import PlotTitleBuilder
 from library.utils.logging_utilities import create_script_logger
+from library.utils.set_metadata import TitleOverrides, load_title_overrides
 from library.validation.click_validators import (
     hdf5_file,
     directory,
@@ -105,6 +106,17 @@ from src.analysis.plateau_extraction._plateau_visualization_core import (
     help="Custom log filename. Default: auto-generated.",
 )
 @click.option(
+    "-set_yaml",
+    "--set_metadata_file",
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help=(
+        "Set YAML file whose 'plotting: title:' section adjusts the plot "
+        "title exclusions. Default: data_files/raw/<program>/<set>.yaml, "
+        "found from the input file's path."
+    ),
+)
+@click.option(
     "-v",
     "--verbose",
     is_flag=True,
@@ -120,6 +132,7 @@ def main(
     log_directory: Optional[str],
     log_filename: Optional[str],
     verbose: bool,
+    set_metadata_file: Optional[str],
 ) -> None:
     """
     Create high-quality visualizations of plateau extraction results.
@@ -167,9 +180,13 @@ def main(
         analysis_config = get_analysis_config(analysis_type)
         logger.info(f"Configured for {analysis_config['description']} analysis")
 
+        # Per-set plot title overrides
+        title_overrides = load_title_overrides(input_hdf5_file, set_metadata_file)
+        title_overrides.log(logger)
+
         # Prepare output directories and managers
         file_manager, title_builder = _prepare_visualization_tools(
-            plots_directory, analysis_config, clear_existing, logger
+            plots_directory, analysis_config, clear_existing, title_overrides, logger
         )
 
         # Process HDF5 file
@@ -202,6 +219,7 @@ def _prepare_visualization_tools(
     plots_directory: str,
     analysis_config: Dict,
     clear_existing: bool,
+    title_overrides: TitleOverrides,
     logger,
 ) -> tuple[PlotFileManager, PlotTitleBuilder]:
     """
@@ -211,6 +229,7 @@ def _prepare_visualization_tools(
         - plots_directory: Base plots directory
         - analysis_config: Analysis-specific configuration
         - clear_existing: Whether to clear existing plots
+        - title_overrides: Per-set plot title exclusions and inclusions
         - logger: Logger instance
 
     Returns:
@@ -277,6 +296,8 @@ def _prepare_visualization_tools(
     title_builder = PlotTitleBuilder(
         title_labels=TITLE_LABELS_BY_COLUMN_NAME,
         title_number_format=".2f",
+        excluded_parameters=title_overrides.exclude,
+        included_parameters=title_overrides.include,
     )
 
     logger.info("Visualization tools prepared successfully")

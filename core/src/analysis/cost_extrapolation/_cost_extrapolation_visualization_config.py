@@ -8,6 +8,7 @@ high-quality visualizations of cost extrapolation results.
 from typing import Dict, Any
 
 from library.constants.labels import AXES_LABELS_BY_COLUMN_NAME
+from library.constants.visualization import DEFAULT_TITLE_EXCLUDED_PARAMETERS
 
 
 # =============================================================================
@@ -237,26 +238,20 @@ ANALYSIS_CONFIG = {
     },
 }
 
-# Parameters to exclude from plot titles
-TITLE_EXCLUDED_PARAMETERS = [
-    "APE_alpha",
+# Parameters to exclude from plot titles: the shared defaults of
+# DEFAULT_TITLE_EXCLUDED_PARAMETERS plus this stage's own. A data files
+# set's YAML file can adjust these further (library.utils.set_metadata).
+# Physics settings shared by every group are left out here as well.
+STAGE_TITLE_EXCLUDED_PARAMETERS = [
     "APE_iterations",
-    "Main_program_type",
-    "Maximum_Lanczos_iterations",
-    "Number_of_spinors",
-    "Number_of_vectors",
-    "CG_max_iterations",
-    "MSCG_max_iterations",
-    "MPI_geometry",
-    "Threads_per_process",
-    "Delta_Max",
-    "Delta_Min",
     "Clover_coefficient",
     "KL_scaling_factor",
     "QCD_beta_value",
-    "Rho_value",
     "Solver_type",
 ]
+TITLE_EXCLUDED_PARAMETERS = (
+    DEFAULT_TITLE_EXCLUDED_PARAMETERS + STAGE_TITLE_EXCLUDED_PARAMETERS
+)
 
 # =============================================================================
 # PLOT DIRECTORY CONFIGURATION

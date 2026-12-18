@@ -62,4 +62,5 @@ __all__ = [
     # Visualization
     "MARKER_STYLES",
     "DEFAULT_COLORS",
+    "DEFAULT_TITLE_EXCLUDED_PARAMETERS",
 ]

@@ -10,6 +10,7 @@ dataset specifications, and analysis-specific parameters.
 from typing import Dict
 
 from library.constants.labels import AXES_LABELS_BY_COLUMN_NAME
+from library.constants.visualization import DEFAULT_TITLE_EXCLUDED_PARAMETERS
 
 # Import analysis-specific configurations
 from src.analysis.correlator_calculations._pcac_mass_config import (
@@ -71,18 +72,13 @@ PLOT_STYLING = {
     },
 }
 
-# Parameters to exclude from plot titles
-TITLE_EXCLUDED_PARAMETERS = [
-    "APE_alpha",
-    "Main_program_type",
-    "Maximum_Lanczos_iterations",
-    "Number_of_spinors",
-    "Number_of_vectors",
-    "CG_max_iterations",
-    "MSCG_max_iterations",
-    "MPI_geometry",
-    "Threads_per_process",
-]
+# Parameters to exclude from plot titles: the shared defaults of
+# DEFAULT_TITLE_EXCLUDED_PARAMETERS plus this stage's own. A data files
+# set's YAML file can adjust these further (library.utils.set_metadata).
+STAGE_TITLE_EXCLUDED_PARAMETERS = []  # Nothing beyond the shared defaults
+TITLE_EXCLUDED_PARAMETERS = (
+    DEFAULT_TITLE_EXCLUDED_PARAMETERS + STAGE_TITLE_EXCLUDED_PARAMETERS
+)
 
 # =============================================================================
 # PLOT DIRECTORY CONFIGURATION

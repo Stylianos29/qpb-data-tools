@@ -17,6 +17,7 @@ dependencies = [
     "lsqfit",
     "h5py",
     "h5glance",
+    "pyyaml",
 ]
 
 [project.optional-dependencies]

@@ -76,3 +76,28 @@ DEFAULT_COLORS = [
     "darkgreen",
     "violet",
 ]
+
+
+# Parameters left out of the titles of every pipeline plot: run and
+# solver settings that say nothing about the physics shown. Each
+# visualization stage adds its own exclusions on top of these, and a
+# data files set can add more, or put any of these back, through the
+# "plotting: title:" section of its YAML file (see
+# library.utils.set_metadata).
+DEFAULT_TITLE_EXCLUDED_PARAMETERS = [
+    "Main_program_type",
+    "MPI_geometry",
+    "Threads_per_process",
+    "Number_of_spinors",
+    "Number_of_vectors",
+    "APE_alpha",
+    "CG_max_iterations",
+    "MSCG_max_iterations",
+    "Maximum_Lanczos_iterations",
+    "Deflation_Lanczos_max_vectors",
+    "Preconditioner_max_iterations",
+    "Preconditioner_scaling_factor",
+    "Delta_Min",
+    "Delta_Max",
+    "Rho_value",
+]

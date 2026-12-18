@@ -48,6 +48,7 @@ from library.visualization.managers.style_manager import PlotStyleManager
 from library.visualization.builders.title_builder import PlotTitleBuilder
 from library import constants
 from library.utils.logging_utilities import create_script_logger
+from library.utils.set_metadata import load_title_overrides
 from library.validation.click_validators import (
     hdf5_file,
     directory,
@@ -353,6 +354,17 @@ def _process_correlator_data(
     help="Custom name for log file. Default: auto-generated",
 )
 @click.option(
+    "-set_yaml",
+    "--set_metadata_file",
+    default=None,
+    type=click.Path(exists=True, dir_okay=False),
+    help=(
+        "Set YAML file whose 'plotting: title:' section adjusts the plot "
+        "title exclusions. Default: data_files/raw/<program>/<set>.yaml, "
+        "found from the input file's path."
+    ),
+)
+@click.option(
     "--verbose",
     "-v",
     is_flag=True,
@@ -368,6 +380,7 @@ def main(
     log_directory: Optional[str],
     log_filename: Optional[str],
     verbose: bool,
+    set_metadata_file: Optional[str],
 ) -> None:
     """
     Visualize correlator analysis jackknife samples from HDF5 analysis
@@ -408,7 +421,13 @@ def main(
         file_manager = PlotFileManager(plots_directory)
         layout_manager = PlotLayoutManager(constants)
         style_manager = PlotStyleManager(constants)
-        title_builder = PlotTitleBuilder(constants.TITLE_LABELS_BY_COLUMN_NAME)
+        title_overrides = load_title_overrides(input_hdf5_file, set_metadata_file)
+        title_overrides.log(logger)
+        title_builder = PlotTitleBuilder(
+            constants.TITLE_LABELS_BY_COLUMN_NAME,
+            excluded_parameters=title_overrides.exclude,
+            included_parameters=title_overrides.include,
+        )
 
         # Get hierarchical directory structure
         parent_name, subdir_name = get_plot_subdirectory_name(analysis_type)

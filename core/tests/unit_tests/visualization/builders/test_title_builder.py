@@ -622,3 +622,40 @@ class TestSolverDependentEpsilonLabel:
         metadata = {"Solver_type": "BiCGStab", "CG_epsilon": 1e-7}
         title = builder.build(metadata, [], title_from_columns=["CG_epsilon"])
         assert title.startswith("$\\epsilon_{\\text{BiCGStab}}$=")
+
+
+class TestBuilderLevelExclusions:
+    """Exclusions and inclusions given to the builder itself."""
+
+    METADATA = {"temperature": 300.0, "pressure": 1.5, "energy": 2.8}
+    PARAMS = ["temperature", "pressure", "energy"]
+
+    def test_excluded_parameters_add_to_call_exclusions(self, sample_title_labels):
+        builder = PlotTitleBuilder(sample_title_labels, excluded_parameters=["energy"])
+        title = builder.build(self.METADATA, self.PARAMS, excluded={"pressure"})
+        assert "Temperature" in title
+        assert "Pressure" not in title
+        assert "Energy" not in title
+
+    def test_included_parameters_override_call_exclusions(self, sample_title_labels):
+        builder = PlotTitleBuilder(
+            sample_title_labels, included_parameters=["pressure"]
+        )
+        title = builder.build(self.METADATA, self.PARAMS, excluded={"pressure"})
+        assert "Pressure" in title
+
+    def test_included_parameters_override_builder_exclusions(self, sample_title_labels):
+        builder = PlotTitleBuilder(
+            sample_title_labels,
+            excluded_parameters=["energy"],
+            included_parameters=["energy"],
+        )
+        assert "Energy" in builder.build(self.METADATA, self.PARAMS)
+
+    def test_without_builder_settings_only_call_exclusions_apply(
+        self, sample_title_labels
+    ):
+        builder = PlotTitleBuilder(sample_title_labels)
+        title = builder.build(self.METADATA, self.PARAMS, excluded={"energy"})
+        assert "Temperature" in title and "Pressure" in title
+        assert "Energy" not in title

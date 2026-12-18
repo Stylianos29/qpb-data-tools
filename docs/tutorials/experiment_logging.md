@@ -86,6 +86,29 @@ next: |
 - Over-format or make it perfect
 - Skip it because "it's obvious" (it won't be in 6 months)
 
+## Plot Title Settings
+
+The pipeline's plots put every parameter that is constant across a plot
+in its title, except a shared list of run and solver settings
+(`DEFAULT_TITLE_EXCLUDED_PARAMETERS` in
+`core/library/constants/visualization.py`) and each stage's own
+additions. A set's YAML file can adjust this for that set alone:
+
+```yaml
+plotting:
+  title:
+    exclude:          # also leave these out
+      - Lanczos_epsilon
+      - Number_of_deflated_modes
+    include:          # show these even if excluded by default
+      - Solver_type
+```
+
+Names are column names, as in `TITLE_LABELS_BY_COLUMN_NAME`; unknown
+ones are reported as warnings. The visualization scripts find
+`data_files/raw/<program>/<set>.yaml` from the path of the processed
+file they read, or take another file with `--set_metadata_file`.
+
 ## Automation
 
 The template uses `{{ placeholders }}` for programmatic filling:

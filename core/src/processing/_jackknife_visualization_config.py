@@ -7,7 +7,10 @@ visualized by the jackknife visualization script.
 
 from typing import Dict
 
-from library.constants import AXES_LABELS_BY_COLUMN_NAME
+from library.constants import (
+    AXES_LABELS_BY_COLUMN_NAME,
+    DEFAULT_TITLE_EXCLUDED_PARAMETERS,
+)
 
 
 # List of 2D jackknife datasets to visualize These correspond to the exact
@@ -46,20 +49,13 @@ DEFAULT_FONT_SIZE = 12
 # Multi-sample plotting configuration
 SAMPLES_PER_PLOT = 10  # Maximum number of jackknife samples to include in each plot
 
-# Parameters to exclude from plot titles
-TITLE_EXCLUDED_PARAMETERS = [
-    "APE_alpha",
-    "Main_program_type",
-    "Maximum_Lanczos_iterations",
-    "Number_of_spinors",
-    "Number_of_vectors",
-    "CG_max_iterations",
-    "MSCG_max_iterations",
-    "MPI_geometry",
-    "Threads_per_process",
-    "Delta_Min",
-    "Delta_Max",
-]
+# Parameters to exclude from plot titles: the shared defaults of
+# DEFAULT_TITLE_EXCLUDED_PARAMETERS plus this stage's own. A data files
+# set's YAML file can adjust these further (library.utils.set_metadata).
+STAGE_TITLE_EXCLUDED_PARAMETERS = []  # Nothing beyond the shared defaults
+TITLE_EXCLUDED_PARAMETERS = (
+    DEFAULT_TITLE_EXCLUDED_PARAMETERS + STAGE_TITLE_EXCLUDED_PARAMETERS
+)
 
 # Dataset-specific plotting configurations
 DATASET_PLOT_CONFIGS = {

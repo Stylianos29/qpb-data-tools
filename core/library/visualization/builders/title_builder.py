@@ -1,4 +1,4 @@
-from typing import Optional
+from typing import Iterable, Optional
 import math
 import re
 
@@ -44,6 +44,8 @@ class PlotTitleBuilder:
         title_labels: dict,
         title_number_format: str = ".2f",
         title_exponential_format: str = ".0e",
+        excluded_parameters: Optional[Iterable[str]] = None,
+        included_parameters: Optional[Iterable[str]] = None,
     ):
         """
         Initialize the title builder with label mappings and formatting
@@ -62,8 +64,17 @@ class PlotTitleBuilder:
             Format string for parameters requiring exponential notation.
             Default is ".0e" for clean exponential display. Examples:
             ".0e", ".1e", ".2e"
+        excluded_parameters : iterable of str, optional
+            Parameters to leave out of every title this builder builds,
+            on top of those passed to build() as excluded. Meant for
+            per-set settings, such as those of a set's YAML file.
+        included_parameters : iterable of str, optional
+            Parameters never left out of a title, even if passed to
+            build() as excluded or listed in excluded_parameters.
         """
         self.title_labels = title_labels
+        self.excluded_parameters = frozenset(excluded_parameters or ())
+        self.included_parameters = frozenset(included_parameters or ())
         self.title_number_format = title_number_format
         self.title_exponential_format = title_exponential_format
 
@@ -93,7 +104,8 @@ class PlotTitleBuilder:
         excluded : set, optional
             Set of parameter names to exclude from the title (e.g.,
             parameters used for grouping or labeling that shouldn't
-            appear in titles).
+            appear in titles). The builder's excluded_parameters are
+            added to it and its included_parameters removed from it.
         leading_substring : str, optional
             Optional leading string to prepend to the title.
         title_from_columns : list, optional
@@ -132,7 +144,9 @@ class PlotTitleBuilder:
             )
 
         title_parts = []
-        excluded = excluded or set()
+        excluded = (
+            set(excluded or ()) | self.excluded_parameters
+        ) - self.included_parameters
 
         # Add leading substring
         if leading_substring:
