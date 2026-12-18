@@ -232,7 +232,10 @@ plt.legend()
 # # plt.show()
 
 
-plt.savefig("TEST.png")
+# Save only when run as a script: pytest imports this file while looking
+# for tests, and must not leave the plot behind
+if __name__ == "__main__":
+    plt.savefig("TEST.png")
 plt.close()
 
 # y = gv.gvar(y_mean, y_error)
