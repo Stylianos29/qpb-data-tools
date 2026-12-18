@@ -900,6 +900,11 @@ def project_set(tmp_path):
         directory = tmp_path.joinpath(*parts)
         directory.mkdir(parents=True)
         (directory / "result.csv").write_text("value\n1\n")
+        if parts[1] == "processed":
+            timestamps = directory / "auxiliary" / "timestamps"
+            timestamps.mkdir(parents=True)
+            for script in ("run_complete_pipeline", "run_validation"):
+                (timestamps / f"{script}.timestamp").write_text("1797168107\n")
     plots = tmp_path / "notebooks" / "plots" / "invert"
     tables = tmp_path / "notebooks" / "tables" / "invert"
     plots.mkdir(parents=True)
@@ -1130,3 +1135,69 @@ class TestApplyAndUndoWithCompanions:
         assert (project_set.parent / self.NEW).is_dir()
         assert (tmp_path / "data_files" / "processed" / "invert" / "KL_demo").is_dir()
         assert "keeps the old set name" in result.output
+
+
+class TestTimestampsReset:
+    """Renaming the set empties its processed directories' timestamps."""
+
+    ANSWERS = TestApplyAndUndoWithCompanions.ANSWERS
+    NEW = TestApplyAndUndoWithCompanions.NEW
+    STORED = "1797168107\n"
+
+    @staticmethod
+    def timestamps(directory):
+        folder = directory / "auxiliary" / "timestamps"
+        return {p.name: p.read_text() for p in sorted(folder.iterdir())}
+
+    def test_dry_run_lists_them_and_changes_nothing(self, project_set, tmp_path):
+        before = tree_snapshot(tmp_path)
+        result = run_script(["-set_dir", str(project_set)], answers=self.ANSWERS)
+        assert result.exit_code == 0, result.output
+        assert "Timestamps reset" in result.output
+        assert (
+            f"data_files/processed/invert/{self.NEW}/auxiliary/timestamps/"
+            "run_complete_pipeline.timestamp"
+        ) in result.output
+        assert tree_snapshot(tmp_path) == before
+
+    def test_apply_empties_only_the_renamed_ones(self, project_set, tmp_path):
+        manifest_path = TestApplyAndUndoWithCompanions().apply(project_set)
+        processed = tmp_path / "data_files" / "processed"
+        empty = {"run_complete_pipeline.timestamp": "", "run_validation.timestamp": ""}
+        assert self.timestamps(processed / "invert" / self.NEW) == empty
+        assert self.timestamps(processed / "invert" / f"{self.NEW}_filtered") == empty
+        # Another set, and the same name under another program
+        for other in (
+            processed / "invert" / "KL_demo_adjusted",
+            processed / "sign_squared_violation" / "KL_demo",
+        ):
+            assert set(self.timestamps(other).values()) == {self.STORED}
+
+        manifest = yaml.safe_load(manifest_path.read_text())
+        assert len(manifest["timestamps_reset"]) == 4
+        assert {e["old"] for e in manifest["timestamps_reset"]} == {self.STORED}
+
+    def test_undo_keeps_a_timestamp_written_since(self, project_set, tmp_path):
+        manifest_path = TestApplyAndUndoWithCompanions().apply(project_set)
+        new_run = (
+            tmp_path / "data_files" / "processed" / "invert" / self.NEW
+            / "auxiliary" / "timestamps" / "run_validation.timestamp"
+        )
+        new_run.write_text("1797999999\n")
+        result = run_script(["-undo", str(manifest_path)], answers="y\n")
+        assert result.exit_code == 0, result.output
+        assert "Restoring 4 timestamp file(s)" in result.output
+        restored = self.timestamps(
+            tmp_path / "data_files" / "processed" / "invert" / "KL_demo"
+        )
+        assert restored == {
+            "run_complete_pipeline.timestamp": self.STORED,
+            "run_validation.timestamp": "1797999999\n",
+        }
+
+    def test_declining_companions_resets_nothing(self, project_set, tmp_path):
+        answers = "cSW,rho,mu\ny\nKL_several_m_varying_n\nn\ny\n"
+        result = run_script(["-set_dir", str(project_set), "-apply"], answers=answers)
+        assert result.exit_code == 0, result.output
+        processed = tmp_path / "data_files" / "processed" / "invert" / "KL_demo"
+        assert set(self.timestamps(processed).values()) == {self.STORED}

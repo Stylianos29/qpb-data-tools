@@ -49,6 +49,14 @@ Output:
     "<name>.ipynb"), and update the "<program>/<name>" references in
     every notebook under notebooks/plots and notebooks/tables.
 
+    The processed directories renamed this way also have their batch
+    runners' timestamp files ("auxiliary/timestamps/*.timestamp")
+    emptied, so that the next batch run reprocesses the set under its
+    new name: renaming a directory does not change its own modification
+    time, which is what the batch runners compare with the timestamps.
+    "--undo" puts back the old timestamps, unless a run has written new
+    ones since.
+
 Safety rules:
     1. Parameter values come from the log file contents first; the
        filename only fills the gaps.
@@ -189,6 +197,11 @@ NOTEBOOK_LOCATIONS = (
 NOTEBOOK_EXTENSION = ".ipynb"
 # Outputs of the set processed through its ".json" filter
 FILTERED_SUFFIX = "_filtered"
+# Where a processed set keeps the batch runners' timestamps: a set is
+# reprocessed only if its raw directory changed since the stored time,
+# and renaming the directory does not change its own modification time
+PROCESSED_TIMESTAMPS_LOCATION = ("auxiliary", "timestamps")
+TIMESTAMP_EXTENSION = ".timestamp"
 
 
 class StandardizationError(Exception):
@@ -1528,6 +1541,13 @@ def print_plan_preview(
         click.echo("   Carrying the set name:")
         for line in describe_companions(plan.companions):
             click.echo(f"     {line}")
+    resets = timestamps_to_reset(plan)
+    if resets:
+        click.echo("   Timestamps reset (the batch runners will reprocess the set):")
+        for _, new in resets:
+            click.echo(
+                f"     {os.path.relpath(new, plan.companions.location.project_root)}"
+            )
 
     processed = processed_directory_for(plan.set_directory)
     if processed and plan.file_renames:
@@ -1547,6 +1567,36 @@ def print_plan_preview(
             f"\n   WARNING: '{processed}' keeps the old set name: it will no longer "
             "match the set directory."
         )
+
+
+def timestamps_to_reset(plan: RenamePlan) -> List[Tuple[str, str]]:
+    """
+    The batch runners' timestamp files of the processed directories
+    renamed along with the set ("<name>" and "<name>_filtered"), as
+    (current path, path after the renames). Emptied after renaming, so
+    that the next batch run reprocesses the set under its new name.
+    """
+    if not plan.new_set_directory or not plan.companions:
+        return []
+    processed_root = os.path.join(
+        plan.companions.location.project_root, *COMPANION_LOCATIONS[0]
+    )
+    files = []
+    for old, new in plan.companions.renames:
+        if os.path.dirname(os.path.dirname(old)) != processed_root:
+            continue
+        timestamps = os.path.join(old, *PROCESSED_TIMESTAMPS_LOCATION)
+        if not os.path.isdir(timestamps):
+            continue
+        for filename in sorted(os.listdir(timestamps)):
+            if filename.endswith(TIMESTAMP_EXTENSION):
+                files.append(
+                    (
+                        os.path.join(timestamps, filename),
+                        os.path.join(new, *PROCESSED_TIMESTAMPS_LOCATION, filename),
+                    )
+                )
+    return files
 
 
 def processed_directory_for(set_directory: str) -> Optional[str]:
@@ -1576,6 +1626,8 @@ def plan_to_dictionary(plan: RenamePlan, status: str) -> Dict[str, Any]:
         "yaml_note_appended": None,
         # Filled in while applying: {"path" (final), "references", "heading"}
         "notebook_reference_updates": [],
+        # Filled in while applying: {"path" (final), "old" (contents)}
+        "timestamps_reset": [],
         "file_renames": [{"old": o, "new": n} for o, n in plan.file_renames],
     }
 
@@ -1828,12 +1880,22 @@ def apply_sidecar_changes(
         write_yaml(manifest_path, manifest)
 
     # 4. Sidecars, set directory, and what else carries the set name
+    resets = timestamps_to_reset(plan)  # Found before the renames
     for old, new in plan.sidecar_renames:
         rename_path(old, new)
     if plan.new_set_directory:
         rename_path(plan.set_directory, plan.new_set_directory)
     for old, new in companions.renames if companions else []:
         rename_path(old, new)
+
+    # 5. Timestamps of the renamed processed directories
+    for _, path in resets:
+        with open(path) as file:
+            contents = file.read()
+        with open(path, "w"):
+            pass
+        manifest["timestamps_reset"].append({"path": path, "old": contents})
+    write_yaml(manifest_path, manifest)
 
 
 def undo_from_manifest(manifest_path: str, logger: LoggingWrapper) -> None:
@@ -1868,9 +1930,24 @@ def undo_from_manifest(manifest_path: str, logger: LoggingWrapper) -> None:
             f"entries and restoring the references in {len(notebook_updates)} "
             "notebook(s)."
         )
+    # Manifests written before timestamps were reset have no such key
+    timestamps_reset = manifest.get("timestamps_reset", [])
+    if timestamps_reset:
+        click.echo(
+            f"   Restoring {len(timestamps_reset)} timestamp file(s), where no "
+            "pipeline run has written them since."
+        )
     if not click.confirm("   Proceed?", default=False):
         click.echo("   Nothing changed.")
         return
+
+    # Timestamps first, while their directories still have the new names.
+    # One written since by a pipeline run is correct as it is.
+    for entry in timestamps_reset:
+        path = entry["path"]
+        if os.path.isfile(path) and os.path.getsize(path) == 0:
+            with open(path, "w") as file:
+                file.write(entry["old"])
 
     # Reverse order of apply_plan
     reverse_moves = [(e["new"], e["old"]) for e in reversed(companion_renames)]
