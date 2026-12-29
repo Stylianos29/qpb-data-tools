@@ -295,6 +295,7 @@ AXES_LABELS_BY_COLUMN_NAME = {
     "Preconditioner_max_iterations": "$N^{\\max}_{\\text{prec}}$",
     "Preconditioner_scaling_factor": "$\\mu_{\\text{prec}}$",
     "Deflation_Lanczos_max_vectors": "$m^{\\max}_{\\text{Lanczos}}$",
+    "Delta_Min": "$\\delta\\lambda_{\\text{min}}^2$",
 }
 
 
