@@ -1542,7 +1542,7 @@ def print_plan_preview(
         for line in describe_companions(plan.companions):
             click.echo(f"     {line}")
     resets = timestamps_to_reset(plan)
-    if resets:
+    if plan.companions and resets:
         click.echo("   Timestamps reset (the batch runners will reprocess the set):")
         for _, new in resets:
             click.echo(
