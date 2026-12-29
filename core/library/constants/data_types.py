@@ -24,6 +24,7 @@ DTYPE_MAPPING = {
     "Preconditioner_order": "Int64",
     "Number_of_deflated_modes": "Int64",
     "Deflation_Lanczos_max_vectors": "Int64",
+    "Number_of_kernel_modes": "Int64",
 }
 
 
@@ -94,6 +95,7 @@ CONVERTERS_MAPPING = {
 PARAMETERS_WITH_EXPONENTIAL_FORMAT = [
     "Lanczos_epsilon",
     "Eigensolver_epsilon",
+    "Kernel_modes_epsilon",
     "Outer_solver_epsilon",
     "CG_epsilon",
     "Solver_epsilon",
@@ -114,4 +116,5 @@ PARAMETERS_OF_INTEGER_VALUE = [
     "Preconditioner_order",
     "Number_of_deflated_modes",
     "Deflation_Lanczos_max_vectors",
+    "Number_of_kernel_modes",
 ]

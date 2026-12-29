@@ -78,6 +78,7 @@ def test_forward_average_excludes_overhead():
     [
         ("overlap_eigenvalue_estimation", "Overlap_Lanczos_total_calculation_time"),
         ("kernel_eigenvalue_estimation", "Total_calculation_time"),
+        ("kernel_modes", "Kernel_modes_build_time"),
     ],
 )
 def test_eigenvalue_estimation_total_core_hours(program_type, time_column):

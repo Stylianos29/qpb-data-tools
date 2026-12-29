@@ -179,6 +179,14 @@ class TestLogFileClassification:
         status = self.classify(tmp_path, kernel_eigens_log(done=False))
         assert (status.program_type, status.complete) == (None, False)
 
+    def test_kernel_modes_log_needs_final_line(self, tmp_path):
+        text = HEADER + " Number of modes = 5\n"
+        status = self.classify(tmp_path, text)
+        assert (status.program_type, status.complete) == ("kernel_modes", False)
+        text += " Kernel modes written in t = 0.514091 sec\n"
+        status = self.classify(tmp_path, text)
+        assert (status.program_type, status.complete) == ("kernel_modes", True)
+
     def test_kernel_lanczos_lines_of_other_programs_are_ignored(self, tmp_path):
         status = self.classify(tmp_path, chebyshev_invert_log())
         assert (status.program_type, status.complete) == ("invert", True)

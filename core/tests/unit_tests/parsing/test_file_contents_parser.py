@@ -8,7 +8,9 @@ Gauge_shifts parameter.
 
 from unittest.mock import Mock
 
+from library.parsing.filename_parser import extract_scalar_parameters_from_filename
 from library.parsing.file_contents_parser import (
+    extract_array_parameters_from_file_contents,
     extract_scalar_parameters_from_file_contents,
 )
 
@@ -210,6 +212,88 @@ class TestKernelEigenvalueEstimation:
         result = extract_scalar_parameters_from_file_contents(lines)
         assert result["Minimum_eigenvalue_squared"] == 0.0006370752582640
         assert result["Maximum_eigenvalue_squared"] == 1.6264183259966287
+
+
+class TestKernelModes:
+    """
+    "kernel-modes" logs: the number of stored modes is kept apart from the
+    number of deflated modes, which programs loading them print.
+    """
+
+    MODES_FILE_LINE = " Kernel modes file = /p/Brillouin_rho1_cSW0/modes.0013000.dat\n"
+    MODES_TABLE = [
+        " Kernel modes: eigenvalues of X / residuals ||X v - lambda v||:\n",
+        "   mode   0: lambda = +8.677429279035e-02, ||res|| = 1.108936e-15\n",
+        "   mode   1: lambda = -2.504240371338e-01, ||res|| = 2.319031e-15\n",
+    ]
+    LINES = (
+        _log_header()
+        + [
+            " Number of modes = 2\n",
+            " Kernel modes epsilon = 1.000000e-07\n",
+            " Lanczos max vectors = 1024\n",
+            MODES_FILE_LINE,
+            " Kernel modes: Chebyshev filter of degree 13, damping theta in"
+            " [1.290987e-01, 1.647618e+00]\n",
+            "   m =   10, max residual estimate = 7.361544e-02"
+            " (target = 1.000000e-07)\n",
+            "   m =   20, max residual estimate = 6.522283e-21"
+            " (target = 1.000000e-07)\n",
+        ]
+        + MODES_TABLE
+        + [
+            " X^2 Ritz values: theta_3 = 7.520338e-02, theta_max = 1.631305e+00\n",
+            " Total number of Lanczos algorithm iterations = 20\n",
+            " Kernel modes built in t = 71.143565 sec\n",
+            " Kernel modes written in t = 0.514091 sec\n",
+        ]
+    )
+
+    def test_scalars(self):
+        result = extract_scalar_parameters_from_file_contents(self.LINES)
+        assert result["Main_program_type"] == "kernel_modes"
+        assert result["Number_of_kernel_modes"] == 2
+        assert "Number_of_deflated_modes" not in result
+        assert result["Kernel_modes_epsilon"] == 1e-7
+        assert result["Kernel_modes_filter_degree"] == 13
+        assert result["Next_kernel_mode_Ritz_value"] == 7.520338e-02
+        assert result["Maximum_kernel_Ritz_value"] == 1.631305
+        assert result["Total_number_of_Lanczos_iterations"] == 20
+        assert result["Kernel_modes_build_time"] == 71.143565
+        assert result["Kernel_modes_write_time"] == 0.514091
+
+    def test_arrays(self):
+        result = extract_array_parameters_from_file_contents(self.LINES)
+        assert result["Kernel_modes_eigenvalues"].tolist() == [
+            8.677429279035e-02,
+            -2.504240371338e-01,
+        ]
+        assert result["Kernel_modes_residuals"].tolist() == [1.108936e-15, 2.319031e-15]
+        counts = result["Kernel_modes_Lanczos_iterations_running_count"]
+        assert counts.tolist() == [10, 20]
+        estimates = result["Kernel_modes_running_max_residual_estimate"]
+        assert estimates.tolist() == [7.361544e-02, 6.522283e-21]
+
+    def test_program_loading_the_modes_keeps_its_own_type(self):
+        lines = (
+            _log_header()
+            + [" Deflation k = 2\n", self.MODES_FILE_LINE]
+            + self.MODES_TABLE
+            + [" CG done, 12 vectors in t = 10.5 sec\n"]
+        )
+        result = extract_scalar_parameters_from_file_contents(lines)
+        assert result["Main_program_type"] == "invert"
+        assert result["Number_of_deflated_modes"] == 2
+        assert "Number_of_kernel_modes" not in result
+
+    def test_filename(self):
+        result = extract_scalar_parameters_from_filename(
+            "Brillouin_cSW0_NModes5_EpsModes1e-7_config0013000.txt"
+        )
+        assert result["Number_of_kernel_modes"] == 5
+        assert result["Kernel_modes_epsilon"] == 1e-7
+        assert "Number_of_deflated_modes" not in result
+        assert "Additional_text" not in result
 
 
 # ==============================================================================

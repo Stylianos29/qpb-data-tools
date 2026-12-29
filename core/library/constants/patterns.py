@@ -110,6 +110,19 @@ FILENAME_SCALAR_PATTERNS_DICTIONARY = {
         "type": int,
     },
     # =========================================================================
+    # KERNEL MODES PARAMETERS ("kernel-modes" program)
+    # =========================================================================
+    # Number of low modes of X computed and stored; distinct from the number
+    # of modes a program deflates (DeflK)
+    "Number_of_kernel_modes": {
+        "pattern": r"NModes(?P<Number_of_kernel_modes>\d+)",
+        "type": int,
+    },
+    "Kernel_modes_epsilon": {
+        "pattern": r"EpsModes(?P<Kernel_modes_epsilon>\d*[\.p]?\d+e[+-]\d+)",
+        "type": float,
+    },
+    # =========================================================================
     # APPROXIMATION ORDER PARAMETERS
     # =========================================================================
     "Number_of_Chebyshev_terms": {
@@ -405,6 +418,8 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
     # Input parameters, printed in the header as, e.g.,
     #   Lanczos max vectors = 256
     #   Deflation k = 20
+    # The "kernel-modes" program prints the first line too, for the same cap
+    # on its own Lanczos pass.
     "Deflation_Lanczos_max_vectors": {
         "line_identifier": "Lanczos max vectors =",
         "regex_pattern": r"Lanczos max vectors =\s*(\d+)",
@@ -430,6 +445,50 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
         "line_identifier": "Deflation: subspace ready",
         "regex_pattern": r"subspace ready \(k=\d+, m=(\d+)\)",
         "type": int,
+    },
+    # Low modes of the kernel X = g5 (D - rho) computed and stored by the
+    # "kernel-modes" program. Number_of_kernel_modes is how many it stores;
+    # Number_of_deflated_modes (above) is how many a program deflates,
+    # whether it computes them itself or loads them from such a file.
+    "Number_of_kernel_modes": {
+        "line_identifier": "Number of modes =",
+        "regex_pattern": r"Number of modes =\s*(\d+)",
+        "type": int,
+    },
+    "Kernel_modes_epsilon": {
+        "line_identifier": "Kernel modes epsilon =",
+        "regex_pattern": r"Kernel modes epsilon =\s*(\d+(?:\.\d+)?e[+-]\d+)",
+        "type": float,
+    },
+    # Filter chosen at runtime, e.g. "Kernel modes: Chebyshev filter of
+    # degree 13, damping theta in [1.290987e-01, 1.647618e+00]"
+    "Kernel_modes_filter_degree": {
+        "line_identifier": "Kernel modes: Chebyshev filter of degree",
+        "regex_pattern": r"filter of degree (\d+)",
+        "type": int,
+    },
+    # Ritz values of X^2, e.g. for 5 stored modes
+    #   X^2 Ritz values: theta_6 = 7.520338e-02, theta_max = 1.631305e+00
+    # The first is that of the lowest mode not stored.
+    "Next_kernel_mode_Ritz_value": {
+        "line_identifier": "X^2 Ritz values:",
+        "regex_pattern": r"theta_\d+ = (\d+(?:\.\d+)?e[+-]\d+)",
+        "type": float,
+    },
+    "Maximum_kernel_Ritz_value": {
+        "line_identifier": "X^2 Ritz values:",
+        "regex_pattern": r"theta_max = (\d+(?:\.\d+)?e[+-]\d+)",
+        "type": float,
+    },
+    "Kernel_modes_build_time": {
+        "line_identifier": "Kernel modes built in t =",
+        "regex_pattern": r"t = (\d+(?:\.\d+)?) sec",
+        "type": float,
+    },
+    "Kernel_modes_write_time": {
+        "line_identifier": "Kernel modes written in t =",
+        "regex_pattern": r"t = (\d+(?:\.\d+)?) sec",
+        "type": float,
     },
     # Final results of the overlap-operator Lanczos solver ("eigens"
     # programs). The summary block prints, e.g.,
@@ -649,6 +708,31 @@ FILE_CONTENTS_ARRAY_PATTERNS_DICTIONARY = {
         "regex_pattern": r"lambda_max_squared = ([+-]?\d+(?:\.\d+)?e[+-]\d+)",
         "type": float,
     },
+    # Low modes of the kernel X, ordered by |lambda|. Printed by the
+    # "kernel-modes" program, and by programs that load its file, as
+    #   mode   0: lambda = +8.677429279035e-02, ||res|| = 1.108936e-15
+    "Kernel_modes_eigenvalues": {
+        "line_identifier": ", ||res|| =",
+        "regex_pattern": r"mode\s+\d+: lambda = ([+-]?\d+(?:\.\d+)?e[+-]\d+)",
+        "type": float,
+    },
+    "Kernel_modes_residuals": {
+        "line_identifier": ", ||res|| =",
+        "regex_pattern": r"mode\s+\d+: .*\|\|res\|\| = (\d+(?:\.\d+)?e[+-]\d+)",
+        "type": float,
+    },
+    # Convergence of the kernel-modes Lanczos, m being its dimension:
+    #   m =   10, max residual estimate = 7.361544e-02 (target = ...)
+    "Kernel_modes_Lanczos_iterations_running_count": {
+        "line_identifier": ", max residual estimate =",
+        "regex_pattern": r"m =\s*(\d+), max residual",
+        "type": int,
+    },
+    "Kernel_modes_running_max_residual_estimate": {
+        "line_identifier": ", max residual estimate =",
+        "regex_pattern": r"max residual estimate = (\d+(?:\.\d+)?e[+-]\d+)",
+        "type": float,
+    },
     # CG Solver
     "CG_iterations_running_count": {
         "line_identifier": " 	 iters =",
@@ -753,4 +837,9 @@ MAIN_PROGRAM_TYPE_MAPPING = {
     # ..." lines are printed also by the Chebyshev and Zolotarev programs,
     # which estimate the kernel's spectral bounds before their main task
     "Done, kappa =": "kernel_eigenvalue_estimation",
+    # Computation and storage of the low modes of the kernel X
+    # ("kernel-modes" program). Only this header line is its own: programs
+    # that load the stored modes also print "Kernel modes file =" and the
+    # table of eigenvalues
+    "Number of modes =": "kernel_modes",
 }

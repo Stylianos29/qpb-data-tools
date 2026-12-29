@@ -51,6 +51,8 @@ Main program type:
         - kernel_eigenvalue_estimation ("eigens" programs on the bare
           kernel): the final "Done, kappa = ..., CN = ..." line, which
           is also the line that identifies the program
+        - kernel_modes ("kernel-modes" program): the final "Kernel modes
+          written in t = ..." line
         - all other programs: "per stochastic source"
 
 Safety rules:
@@ -141,6 +143,8 @@ COMPLETION_MARKERS: Dict[str, Tuple[Tuple[str, ...], ...]] = {
     # that reached the iteration cap ("Not converged after Lanczos max
     # iters = ..."), so interrupted runs show no program type at all
     "kernel_eigenvalue_estimation": (("Done, kappa =",),),
+    # Last line of the log, printed once the modes file is written
+    "kernel_modes": (("Kernel modes written in t =",),),
 }
 DEFAULT_COMPLETION_MARKERS: Tuple[Tuple[str, ...], ...] = (("per stochastic source",),)
 

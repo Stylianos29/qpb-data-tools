@@ -67,6 +67,8 @@ TITLE_LABELS_BY_COLUMN_NAME = {
     "Threads_per_process": "$n_{\\text{OMP}}$",
     "Solver_type": "Solver",
     "Number_of_deflated_modes": "$k$",
+    "Number_of_kernel_modes": "$k$",
+    "Kernel_modes_epsilon": "$\\epsilon_{\\text{modes}}$",
 }
 
 
@@ -98,6 +100,8 @@ FILENAME_LABELS_BY_COLUMN_NAME = {
     "Preconditioner_max_iterations": "PrecMaxIters",
     "Preconditioner_scaling_factor": "PrecMu",
     "Number_of_deflated_modes": "DeflK",
+    "Number_of_kernel_modes": "NModes",
+    "Kernel_modes_epsilon": "EpsModes",
     "Deflation_Lanczos_max_vectors": "DeflMaxVecs",
     "KL_diagonal_order": "n",
     "Zolotarev_order": "n",
@@ -178,6 +182,9 @@ AXES_LABELS_BY_COLUMN_NAME = {
     "Total_number_of_kernel_applications": "Total # of kernel applications",
     "Final_overlap_Lanczos_iteration_count": "Overlap Lanczos iterations",
     "Number_of_deflated_modes": "# of deflated modes",
+    "Number_of_kernel_modes": "# of kernel modes",
+    "Kernel_modes_build_time": "Kernel modes wall-clock time (s)",
+    "Kernel_modes_epsilon": "$\\epsilon_{\\text{modes}}$",
     "Deflation_Lanczos_subspace_dimension": "Deflation Lanczos subspace dim.",
     # ---------------------------------------------------------------------------
     # PCAC mass observables
@@ -328,6 +335,8 @@ LEGEND_LABELS_BY_COLUMN_NAME = {
     "Deflation_Lanczos_max_vectors": "$m^{\\max}_{\\text{Lanczos}}=$",
     "Solver_type": "Solver type:",
     "Number_of_deflated_modes": "$k=$",
+    "Number_of_kernel_modes": "$k=$",
+    "Kernel_modes_epsilon": "$\\epsilon_{\\text{modes}}$:",
 }
 
 # Legend-title overrides: used instead of LEGEND_LABELS_BY_COLUMN_NAME when
@@ -335,6 +344,7 @@ LEGEND_LABELS_BY_COLUMN_NAME = {
 # (e.g. "k=" in the entries but "# of defl. modes" in the title).
 LEGEND_TITLE_LABELS_BY_COLUMN_NAME = {
     "Number_of_deflated_modes": "# of defl. modes",
+    "Number_of_kernel_modes": "# of kernel modes",
 }
 
 # Columns shown without a label prefix when they are the second labeling

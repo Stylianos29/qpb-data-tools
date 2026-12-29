@@ -33,6 +33,7 @@ validated against Calculation_result_per_vector.
 PROGRAM_TYPES_WITHOUT_VECTORS = (
     "overlap_eigenvalue_estimation",
     "kernel_eigenvalue_estimation",
+    "kernel_modes",
 )
 
 # Eigenvalue estimation programs: each has its own analysis case (see
@@ -40,6 +41,7 @@ PROGRAM_TYPES_WITHOUT_VECTORS = (
 EIGENVALUE_ESTIMATION_PROGRAM_TYPES = (
     "overlap_eigenvalue_estimation",
     "kernel_eigenvalue_estimation",
+    "kernel_modes",
 )
 
 RATIONAL_ORDER_RESOLUTION_MAPPING = {
@@ -375,6 +377,10 @@ ANALYSIS_CASES = {
     },
     "kernel_eigenvalue_estimation": {
         "time_cost_input": "Total_calculation_time",
+    },
+    # Without the time spent writing the modes file
+    "kernel_modes": {
+        "time_cost_input": "Kernel_modes_build_time",
     },
 }
 

@@ -34,6 +34,11 @@ TUNABLE_PARAMETER_NAMES_LIST = [
     "Number_of_deflated_modes",  # Low modes of X^2 deflated (0 => none)
     "Deflation_Lanczos_max_vectors",  # Cap on the deflation Lanczos pass
     # =========================================================================
+    # Kernel Modes Parameters ("kernel-modes" program)
+    # =========================================================================
+    "Number_of_kernel_modes",  # Low modes of X computed and stored
+    "Kernel_modes_epsilon",  # Relative residual tolerance of the modes
+    # =========================================================================
     # Chebyshev Approximation Method Parameters
     # =========================================================================
     # Parameters specific to Chebyshev polynomial approximation
