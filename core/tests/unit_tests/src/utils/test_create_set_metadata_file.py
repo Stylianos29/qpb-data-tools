@@ -132,6 +132,8 @@ class TestYamlText:
         }
         assert "plotting" not in content  # Left commented out
         assert "# plotting:" in text
+        assert "notes" not in content and "method" not in content
+        assert "# notes: |" in text
 
 
 class TestResources:
@@ -223,16 +225,23 @@ class TestUpdate:
         assert "  Mine" in new and new.endswith("# appended note\n")
         assert '"0044600"' in new and '"9999999"' not in new
 
-    def test_adds_missing_sections(self, set_directory):
+    # Older files have "method" instead of "notes"
+    @pytest.mark.parametrize("notes_key", ["notes", "method"])
+    def test_adds_missing_sections(self, set_directory, notes_key):
         yaml_path = set_directory.parent / "MySet.yaml"
         yaml_path.write_text(
             'experiment:\n  name: "MySet"\n\npurpose: |\n  Mine\n\n'
-            "method: |\n  Mine too\n"
+            f"{notes_key}: |\n  Mine too\n"
         )
         assert run("-i", set_directory, "--update").exit_code == 0
         content = yaml.safe_load(yaml_path.read_text())
         assert list(content) == [
-            "experiment", "files", "resources", "purpose", "method", "parameters"
+            "experiment",
+            "files",
+            "resources",
+            "purpose",
+            notes_key,
+            "parameters",
         ]
         assert content["purpose"] == "Mine\n"
 

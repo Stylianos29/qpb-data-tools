@@ -31,13 +31,13 @@ purpose: |
   {{ Describe the scientific question or supervisor request.
      What are you trying to learn or estimate? }}
 
-# What did I do?
-method: |
-  {{ Describe your approach and key decisions:
-     - Why these parameter values?
-     - Any resource constraints or compromises?
-     - What data is/isn't meaningful?
-     - Any unusual choices that need explanation? }}
+# Optional: anything the log files don't show, e.g.
+#   - Why these parameter values or configurations?
+#   - Any resource constraints or compromises?
+#   - Any problems, or missing or excluded data?
+# Don't repeat what the other sections say; leave out if nothing to add.
+# notes: |
+#   {{ Reasons for choices, problems, exclusions }}
 
 # Read from the qpb log files
 parameters:

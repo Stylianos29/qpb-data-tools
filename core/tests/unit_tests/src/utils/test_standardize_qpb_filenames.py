@@ -1180,8 +1180,14 @@ class TestTimestampsReset:
     def test_undo_keeps_a_timestamp_written_since(self, project_set, tmp_path):
         manifest_path = TestApplyAndUndoWithCompanions().apply(project_set)
         new_run = (
-            tmp_path / "data_files" / "processed" / "invert" / self.NEW
-            / "auxiliary" / "timestamps" / "run_validation.timestamp"
+            tmp_path
+            / "data_files"
+            / "processed"
+            / "invert"
+            / self.NEW
+            / "auxiliary"
+            / "timestamps"
+            / "run_validation.timestamp"
         )
         new_run.write_text("1797999999\n")
         result = run_script(["-undo", str(manifest_path)], answers="y\n")

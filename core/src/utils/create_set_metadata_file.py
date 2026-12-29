@@ -5,9 +5,9 @@ Summary:
     Create or update the YAML file of a raw data files set, with the
     basics filled in from its qpb log files: the set's name, program and
     file counts, the computing resources used, and which parameters were
-    varied and which kept fixed. The fields only a person can write
-    (purpose, method) are left as TODO, and the "plotting" section is
-    left commented out.
+    varied and which kept fixed. The "purpose", which only a person can
+    write, is left as TODO, and the optional "notes" and "plotting"
+    sections are left commented out.
 
     If the gauge field paths mark the configurations as APE-smeared
     ("-APE") without stating how many iterations ("_apeN<n>a"), as the
@@ -364,7 +364,10 @@ def generated_sections(
     return {
         "files": [
             "files:",
-            *[f'  "{extension}": {count}' for extension, count in sorted(file_counts.items())],
+            *[
+                f'  "{extension}": {count}'
+                for extension, count in sorted(file_counts.items())
+            ],
         ],
         "resources": ["resources:", *mapping(resources, "  ")],
         "parameters": [
@@ -410,9 +413,10 @@ def build_yaml_text(
         "purpose: |",
         "  TODO",
         "",
-        "# What did I do?",
-        "method: |",
-        "  TODO",
+        "# Optional: anything the log files don't show (reasons for choices,",
+        "# problems, exclusions).",
+        "# notes: |",
+        "#   ...",
         "",
         GENERATED_COMMENT,
         *sections["parameters"],
@@ -444,7 +448,11 @@ def _section_span(lines: List[str], key: str) -> Optional[Tuple[int, int]]:
     and the indented or blank lines after it, without trailing blanks.
     """
     start = next(
-        (i for i, line in enumerate(lines) if re.match(rf"{re.escape(key)}:(\s|$)", line)),
+        (
+            i
+            for i, line in enumerate(lines)
+            if re.match(rf"{re.escape(key)}:(\s|$)", line)
+        ),
         None,
     )
     if start is None:
@@ -475,7 +483,11 @@ def _hand_edited(section: List[str], name: str) -> bool:
         if line.lstrip().startswith("#") or " #" in line:
             return True
         match = re.match(r"( +)(\"[^\"]*\"|[^\s:]+):", line)
-        if not match or len(match.group(1)) % 2 or len(match.group(1)) // 2 > len(allowed):
+        if (
+            not match
+            or len(match.group(1)) % 2
+            or len(match.group(1)) // 2 > len(allowed)
+        ):
             return True
         level = len(match.group(1)) // 2 - 1
         key = match.group(2)
@@ -493,7 +505,8 @@ def update_yaml_text(
     """
     Replace the generated sections in an existing YAML file's text,
     keeping every other line as it is. A missing section is added: files
-    and resources after "experiment", parameters after "method".
+    and resources after "experiment", parameters after "notes" (called
+    "method" in older files) or else "purpose".
 
     Returns:
         The new text and the names of hand-edited sections that were
@@ -512,7 +525,8 @@ def update_yaml_text(
             continue
 
         anchor = {"files": ["experiment"], "resources": ["files", "experiment"]}.get(
-            name, ["method", "purpose", "resources", "files", "experiment"]
+            name,
+            ["notes", "method", "purpose", "resources", "files", "experiment"],
         )
         spans = [_section_span(lines, key) for key in anchor]
         after = next((span[1] for span in spans if span is not None), len(lines))

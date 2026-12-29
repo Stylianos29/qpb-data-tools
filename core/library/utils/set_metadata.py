@@ -8,7 +8,7 @@ with the same name:
     data_files/raw/<program>/<set_name>.yaml    (the set's YAML file)
 
 That file is mostly an experiment log written for people (purpose,
-method, results). Its optional "plotting" section holds settings the
+notes). Its optional "plotting" section holds settings the
 pipeline reads. For now this is the parameters to leave out of, or put
 back into, plot titles:
 

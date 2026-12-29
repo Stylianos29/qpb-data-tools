@@ -26,7 +26,8 @@ Every time the pipeline (`run_complete_pipeline.sh`) parses a set in
 `data_files/raw/`, it creates the set's YAML file if it is missing or
 empty, and otherwise updates it. The `files`, `resources` and
 `parameters` sections are read from the log files; you fill in
-`purpose` and `method`, which are left as `TODO`. To run it by hand:
+`purpose`, which is left as `TODO`, and, if there is anything to add,
+the optional `notes`, which is left commented out. To run it by hand:
 
 ```bash
 python core/src/utils/create_set_metadata_file.py \
@@ -69,7 +70,8 @@ Or start from the template:
 2. **Fill in the sections** (~5 minutes):
    - `created` and `status`
    - `purpose`: Why are you doing this?
-   - `method`: What's your approach? Any special decisions?
+   - `notes` (optional): Anything the log files don't show: reasons for
+     choices, problems, exclusions. Called `method` in older files.
    - `parameters`: What did you vary? What stayed fixed?
 
 3. **Done!** You've documented your experiment.
@@ -84,7 +86,7 @@ experiment:
 purpose: |
   Estimate cost for Zolotarev method to compare with Diagonal KL.
 
-method: |
+notes: |
   Cost study only - used 1 spinor (not 12) to save resources.
   Single config (7200) with large condition number.
   Discarded .dat files - only needed timing from .txt files.
