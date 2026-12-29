@@ -177,6 +177,12 @@ AXES_LABELS_BY_COLUMN_NAME = {
     "Average_number_of_MSCG_iterations_per_spinor": (
         "Average # of MSCG iterations (per spinor)"
     ),
+    "Average_number_of_kernel_applications_per_spinor": (
+        "Average # of kernel applications (per spinor)"
+    ),
+    "Average_number_of_kernel_applications_per_vector": (
+        "Average # of kernel applications (per vector)"
+    ),
     "Total_number_of_Lanczos_iterations": "Total Lanczos iterations",
     "Total_number_of_MSCG_iterations": "Total # of MSCG iterations",
     "Total_number_of_kernel_applications": "Total # of kernel applications",
