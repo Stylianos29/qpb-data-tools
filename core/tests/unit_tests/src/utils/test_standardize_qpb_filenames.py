@@ -442,6 +442,52 @@ class TestDryRun:
         assert "Nothing to do" in result.output
 
 
+class TestKernelModesSet:
+    """
+    "kernel-modes" files whose names lack the overlap operator method get
+    "Bare", which the parser deduces from the program type.
+    """
+
+    @pytest.fixture
+    def modes_set(self, tmp_path):
+        set_directory = tmp_path / "test"
+        set_directory.mkdir()
+        for kernel in ("Brillouin", "Standard"):
+            for modes in (5, 10):
+                for config in ("0004000", "0005600"):
+                    stem = f"{kernel}_cSW0_NModes{modes}_EpsModes1e-7_config{config}"
+                    (set_directory / f"{stem}.txt").write_text(
+                        " Gauge field (raw_32) = /p/Nf0_b6p20_L24T48-APE/"
+                        f"conf_Nf0_b6p20_L24T48_apeN1a0p72.{config}\n"
+                        f" Dslash operator is {kernel}\n"
+                        " Clover param = 0\n"
+                        f" Number of modes = {modes}\n"
+                        " Kernel modes epsilon = 1.000000e-07\n"
+                    )
+        return set_directory
+
+    def test_bare_is_added_and_constant_dropped(self, modes_set):
+        before = snapshot(modes_set)
+        # Drop cSW, keep the directory name, confirm
+        result = run_script(
+            ["-set_dir", str(modes_set), "-apply"], answers="cSW\nn\ny\n"
+        )
+        assert result.exit_code == 0, result.output
+        assert "Bare_several_" in result.output
+        assert set(snapshot(modes_set)) == {
+            "Bare_" + n.replace("_cSW0", "") for n in before
+        }
+
+    def test_missing_method_still_stops_other_programs(self, tmp_path):
+        set_directory = tmp_path / "unnamed"
+        set_directory.mkdir()
+        write_group(set_directory, "Brillouin_n1_config0056800")
+        result = run_script(["-set_dir", str(set_directory)])
+        assert result.exit_code == 1
+        assert "'Overlap_operator_method' is unknown" in result.output
+        assert not isinstance(result.exception, KeyError)
+
+
 class TestSafetyStops:
     def test_filename_contents_disagreement_stops(self, tmp_path):
         set_directory = tmp_path / "KL_conflict"

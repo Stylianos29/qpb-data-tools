@@ -785,6 +785,10 @@ def decide_included_parameters(
         summary = summaries.get(parameter)
         if summary is None or summary.groups_with_value < number_of_groups:
             problems.append(f"'{parameter}' is unknown for some file groups.")
+    if problems:
+        raise StandardizationError(
+            "\n  - ".join(["Cannot build uniform names:"] + problems)
+        )
 
     in_names = [s for s in summaries.values() if s.groups_with_token > 0]
     mandatory = [
@@ -837,10 +841,6 @@ def decide_included_parameters(
         click.echo(
             "   Omitted where the value is known nowhere (not applicable), "
             "number of file groups: " + ", ".join(not_applicable)
-        )
-    if problems:
-        raise StandardizationError(
-            "\n  - ".join(["Cannot build uniform names:"] + problems)
         )
     return included, kept_constants, dropped, added
 

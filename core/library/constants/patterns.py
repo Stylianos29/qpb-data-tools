@@ -843,3 +843,10 @@ MAIN_PROGRAM_TYPE_MAPPING = {
     # table of eigenvalues
     "Number of modes =": "kernel_modes",
 }
+
+# Overlap operator method of programs whose logs and filenames may not state
+# one. "Bare" means that no overlap operator is constructed: "kernel-modes"
+# works on the kernel X = g5 (D - rho) alone.
+OVERLAP_OPERATOR_METHOD_BY_PROGRAM_TYPE = {
+    "kernel_modes": "Bare",
+}

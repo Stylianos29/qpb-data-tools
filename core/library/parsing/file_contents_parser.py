@@ -273,6 +273,12 @@ def extract_scalar_parameters_from_file_contents(
     main_program_type = _extract_main_program_type(file_contents_list)
     if main_program_type:
         extracted_values["Main_program_type"] = main_program_type
+        # Method implied by the program type, for logs that do not state it
+        implied_method = constants.OVERLAP_OPERATOR_METHOD_BY_PROGRAM_TYPE.get(
+            main_program_type
+        )
+        if implied_method:
+            extracted_values["Overlap_operator_method"] = implied_method
 
     # Whether the configurations are APE-smeared (special case)
     gauge_field_APE_smeared = _extract_gauge_field_APE_smeared(file_contents_list)

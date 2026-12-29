@@ -252,6 +252,7 @@ class TestKernelModes:
     def test_scalars(self):
         result = extract_scalar_parameters_from_file_contents(self.LINES)
         assert result["Main_program_type"] == "kernel_modes"
+        assert result["Overlap_operator_method"] == "Bare"
         assert result["Number_of_kernel_modes"] == 2
         assert "Number_of_deflated_modes" not in result
         assert result["Kernel_modes_epsilon"] == 1e-7
@@ -283,6 +284,7 @@ class TestKernelModes:
         )
         result = extract_scalar_parameters_from_file_contents(lines)
         assert result["Main_program_type"] == "invert"
+        assert "Overlap_operator_method" not in result
         assert result["Number_of_deflated_modes"] == 2
         assert "Number_of_kernel_modes" not in result
 
