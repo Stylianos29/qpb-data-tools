@@ -260,7 +260,7 @@ class TestKernelModes:
         assert result["Next_kernel_mode_Ritz_value"] == 7.520338e-02
         assert result["Maximum_kernel_Ritz_value"] == 1.631305
         assert result["Total_number_of_Lanczos_iterations"] == 20
-        assert result["Kernel_modes_build_time"] == 71.143565
+        assert result["Total_calculation_time"] == 71.143565
         assert result["Kernel_modes_write_time"] == 0.514091
 
     def test_arrays(self):

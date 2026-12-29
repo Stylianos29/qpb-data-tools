@@ -183,7 +183,6 @@ AXES_LABELS_BY_COLUMN_NAME = {
     "Final_overlap_Lanczos_iteration_count": "Overlap Lanczos iterations",
     "Number_of_deflated_modes": "# of deflated modes",
     "Number_of_kernel_modes": "# of kernel modes",
-    "Kernel_modes_build_time": "Kernel modes wall-clock time (s)",
     "Kernel_modes_epsilon": "$\\epsilon_{\\text{modes}}$",
     "Deflation_Lanczos_subspace_dimension": "Deflation Lanczos subspace dim.",
     # ---------------------------------------------------------------------------

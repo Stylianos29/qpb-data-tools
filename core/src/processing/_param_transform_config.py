@@ -380,7 +380,7 @@ ANALYSIS_CASES = {
     },
     # Without the time spent writing the modes file
     "kernel_modes": {
-        "time_cost_input": "Kernel_modes_build_time",
+        "time_cost_input": "Total_calculation_time",
     },
 }
 

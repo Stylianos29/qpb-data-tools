@@ -326,8 +326,15 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
     # Wall-clock time of the whole run. Invert and forward programs print
     # "... vectors in t = 1234.5 sec"; kernel eigenvalue estimation prints
     # "Done, kappa = 0.166667, CN = +949337.560282, in t = 190.585 sec"
+    # For the "kernel-modes" program it is the time to build the modes,
+    # "Kernel modes built in t = 71.143565 sec"; that of writing them to a
+    # file is separate (Kernel_modes_write_time)
     "Total_calculation_time": {
-        "line_identifier": ("vectors in t =", "Done, kappa ="),
+        "line_identifier": (
+            "vectors in t =",
+            "Done, kappa =",
+            "Kernel modes built in t =",
+        ),
         "regex_pattern": r"t = (\d+(?:\.\d+)?) sec",
         "type": float,
     },
@@ -478,11 +485,6 @@ FILE_CONTENTS_SCALAR_PATTERNS_DICTIONARY = {
     "Maximum_kernel_Ritz_value": {
         "line_identifier": "X^2 Ritz values:",
         "regex_pattern": r"theta_max = (\d+(?:\.\d+)?e[+-]\d+)",
-        "type": float,
-    },
-    "Kernel_modes_build_time": {
-        "line_identifier": "Kernel modes built in t =",
-        "regex_pattern": r"t = (\d+(?:\.\d+)?) sec",
         "type": float,
     },
     "Kernel_modes_write_time": {
