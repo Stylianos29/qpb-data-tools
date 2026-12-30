@@ -11,6 +11,7 @@ synthetic data files sets built in a temporary directory.
 import json
 import os
 
+import click
 import pytest
 import yaml
 from click.testing import CliRunner
@@ -686,6 +687,35 @@ class TestSuggestSetName:
         )
 
 
+class TestNameAlreadyMatchesSuggestion:
+    @pytest.mark.parametrize(
+        "answers, new_name",
+        [("n\n", None), ("y\n\n", None), ("y\nKL_other\n", "KL_other")],
+    )
+    def test_message_is_shown_and_renaming_stays_possible(
+        self, tmp_path, answers, new_name
+    ):
+        set_directory = tmp_path / "KL_varying_n"
+        set_directory.mkdir()
+        results = []
+
+        @click.command()
+        def command():
+            results.append(
+                sqf.decide_set_directory_rename(
+                    str(set_directory), "KL_varying_n", False
+                )
+            )
+
+        result = CliRunner().invoke(command, input=answers)
+        assert result.exit_code == 0, result.output
+        assert "already matches the parameter classification" in result.output
+        assert "Rename it anyway? [y/N]" in result.output
+        assert "Suggested name" not in result.output
+        expected = str(tmp_path / new_name) if new_name else None
+        assert results == [(expected, None)]
+
+
 # =============================================================================
 # EXTRA TEXT
 # =============================================================================
@@ -1079,6 +1109,7 @@ class TestSetNameConflicts:
     ):
         (project_set.parent / "KL_demo_filtered").mkdir()
         location = sqf.locate_set(str(project_set))
+        assert location is not None
         companions = sqf.plan_companions(location, "KL_new", {})
         renamed = [os.path.basename(old) for old, _ in companions.renames]
         assert "KL_demo_filtered" not in renamed
@@ -1107,7 +1138,7 @@ class TestPreflightCheck:
                 (str(parent / "KL_demo.yaml"), str(parent / "KL_new.yaml"))
             ],
         )
-        logger = sqf.LoggingWrapper(str(tmp_path), None, False)
+        logger = sqf.LoggingWrapper(str(tmp_path), "test.log", False)
         with pytest.raises(sqf.StandardizationError, match="nothing was changed"):
             sqf.apply_plan(plan, str(parent), logger)
         assert tree_snapshot(tmp_path) == before

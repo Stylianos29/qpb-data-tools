@@ -1358,13 +1358,18 @@ def decide_set_directory_rename(
         return new_set_name_conflicts(set_directory, name, location, notebooks)
 
     click.echo(f"\n   Data files set directory: '{current_name}'")
-    click.echo(f"   Suggested name from the parameter classification: '{suggestion}'")
     suggestion_conflicts = conflicts_of(suggestion)
-    if suggestion_conflicts:
-        click.echo("   (The suggested name is already taken, see below.)")
-    if not click.confirm(
-        "   Rename the data files set directory (and its sidecar files)?", default=False
-    ):
+    if suggestion == current_name:
+        click.echo("   The name already matches the parameter classification.")
+        question = "   Rename it anyway?"
+    else:
+        click.echo(
+            f"   Suggested name from the parameter classification: '{suggestion}'"
+        )
+        if suggestion_conflicts:
+            click.echo("   (The suggested name is already taken, see below.)")
+        question = "   Rename the data files set directory (and its sidecar files)?"
+    if not click.confirm(question, default=False):
         return None, None
     parent = os.path.dirname(set_directory.rstrip(os.sep))
     default = current_name if suggestion_conflicts else suggestion
