@@ -812,6 +812,18 @@ FILE_CONTENTS_ARRAY_PATTERNS_DICTIONARY = {
         "regex_pattern": r"dslash applications (\d+)",
         "type": int,
     },
+    # Inner (level-1) preconditioner BiCGStab, one line per preconditioner call:
+    #   preconditioner BiCGStab: 36 iters, relative residual = 8.448068e-03
+    # qpb starts counting at 1 and tests convergence at the top of the loop, so
+    # it prints one more than the iterations completed; "type" subtracts it.
+    # Exception: Zolotarev logs from qpb versions before commit 33ec357 (July
+    # 2026) count from 0, so the values stored for them are 1 too low.
+    # The level-2 lines ("preconditioner-2 BiCGStab: ...") do not match.
+    "Number_of_preconditioner_iterations": {
+        "line_identifier": "preconditioner BiCGStab:",
+        "regex_pattern": r"preconditioner BiCGStab: (\d+) iters",
+        "type": lambda printed_count: int(printed_count) - 1,
+    },
 }
 
 MAIN_PROGRAM_TYPE_MAPPING = {

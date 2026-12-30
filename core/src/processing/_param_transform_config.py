@@ -305,6 +305,13 @@ HDF5_PROCESSING_RULES = {
             "condition": "all_lengths_equal_to_one",
         },
     },
+    # Averaged over all preconditioner calls of a run (two per outer
+    # BiCGStab iteration), not summed per spinor
+    "Number_of_preconditioner_iterations": {
+        "output_pattern": "Average_number_of_preconditioner_iterations_per_call",
+        "aggregation_method": "mean_with_error",
+        "condition": "all_lengths_greater_than_one",
+    },
     "Final_CG_relative_residual_squared": {
         "output_pattern": "Final_CG_relative_residual_squared_per_spinor",
         "aggregation_method": "mean_with_error",

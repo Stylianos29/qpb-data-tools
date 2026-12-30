@@ -390,3 +390,22 @@ class TestGaugeFieldAPESmeared:
 
     def test_no_gauge_field_line(self):
         assert "Gauge_field_APE_smeared" not in self._extract()
+
+
+class TestPreconditionerIterations:
+    """Iteration counts of the level-1 preconditioner BiCGStab."""
+
+    LINES = [
+        " \t\t\tpreconditioner-2 BiCGStab: 7 iters, relative residual = 4.1e-02\n",
+        " \t\tpreconditioner BiCGStab: 3 iters, relative residual = 5.157617e-03\n",
+        " \titers =       10, res = 4.784169e-08\n",
+        " \t\tpreconditioner BiCGStab: 36 iters, relative residual = 8.448068e-03\n",
+        " \tAfter 5 iters, preconditioned BiCGStab converged, res = 4.5e-16,"
+        " relative = 4.5e-16, t = 86.1217 sec\n",
+        " Done vector = 1 / 3, iters = 5\n",
+    ]
+
+    def test_completed_iterations_of_level_1_only(self):
+        """The printed counts are one more than the completed iterations."""
+        result = extract_array_parameters_from_file_contents(self.LINES)
+        assert result["Number_of_preconditioner_iterations"].tolist() == [2, 35]

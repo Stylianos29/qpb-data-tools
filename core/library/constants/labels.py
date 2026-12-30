@@ -177,6 +177,9 @@ AXES_LABELS_BY_COLUMN_NAME = {
     "Average_number_of_MSCG_iterations_per_spinor": (
         "Average # of MSCG iterations (per spinor)"
     ),
+    "Average_number_of_preconditioner_iterations_per_call": (
+        "Average # of prec. iterations (per call)"
+    ),
     "Average_number_of_kernel_applications_per_spinor": (
         "Average # of kernel applications (per spinor)"
     ),

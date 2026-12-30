@@ -80,6 +80,9 @@ CONVERTERS_MAPPING = {
     "Average_number_of_MSCG_iterations_per_spinor": lambda x: (
         ast.literal_eval(x) if x.strip() else x
     ),
+    "Average_number_of_preconditioner_iterations_per_call": lambda x: (
+        ast.literal_eval(x) if x.strip() else x
+    ),
     "Linear_fit_slope": lambda x: ast.literal_eval(x) if x.strip() else x,
     # TODO: Revisit whether Kernel_operator_type needs a converter
     # "Kernel_operator_type": lambda x: pd.Categorical( x,
